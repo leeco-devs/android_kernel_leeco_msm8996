@@ -203,12 +203,24 @@ static int msm_actuator_bivcm_handle_i2c_ops(
 
 			if (a_ctrl->project_name &&
 				!strcmp(a_ctrl->project_name, "x2")) {
-				/*
-				 * The Letv x2 sends the DAC to the OIS part as one
-				 * four byte sequence, and only while the OIS firmware
-				 * is running; there is no plain register write then.
-				 */
-				if (Get_Ois_DW_Status() == 1) {
+				struct msm_camera_cci_client *cci =
+					a_ctrl->i2c_client.cci_client;
+				int freq_mode = cci ? cci->i2c_freq_mode : -1;
+				int ois_dw_status = Get_Ois_DW_Status();
+
+				pr_info_ratelimited("x2 AF: i2c freq mode %d, "
+					"OIS status %d, %s\n",
+					freq_mode, ois_dw_status,
+					ois_dw_status == 1 ?
+						"OIS sequence" : "plain DAC");
+
+				if (ois_dw_status == 1) {
+					/*
+					 * While the OIS firmware runs,
+					 * the x2 takes the DAC as one
+					 * four byte sequence in the OIS
+					 * register space.
+					 */
 					out[0] = i2c_byte1;
 					out[1] = 0x90;
 					out[2] = 0x0;
@@ -226,8 +238,15 @@ static int msm_actuator_bivcm_handle_i2c_ops(
 						pr_err("i2c write error:%d\n", rc);
 						return rc;
 					}
+					break;
 				}
-				break;
+				/*
+				 * The OIS firmware is not answering, so
+				 * the sequence above would go nowhere.
+				 * Fall through and program the actuator
+				 * directly instead of dropping the lens
+				 * move.
+				 */
 			}
 
 			reg_setting.reg_setting = &i2c_tbl;
