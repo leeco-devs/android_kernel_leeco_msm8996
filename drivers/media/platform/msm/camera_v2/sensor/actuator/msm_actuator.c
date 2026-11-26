@@ -424,6 +424,19 @@ static int32_t msm_actuator_init_focus(struct msm_actuator_ctrl_t *a_ctrl,
 	CDBG("Enter\n");
 
 	save_addr_type = a_ctrl->i2c_client.addr_type;
+	if (a_ctrl->project_name && !strcmp(a_ctrl->project_name, "x2")) {
+		pr_info("x2 AF: %u init settings\n", size);
+		for (i = 0; i < size; i++)
+			pr_info("x2 AF: init[%d] addr 0x%x data 0x%x "
+				"addr_type %d data_type %d op %d delay %u\n",
+				i, settings[i].reg_addr,
+				settings[i].reg_data,
+				settings[i].addr_type,
+				settings[i].data_type,
+				settings[i].i2c_operation,
+				settings[i].delay);
+	}
+
 	for (i = 0; i < size; i++) {
 
 		switch (settings[i].addr_type) {
@@ -1421,6 +1434,10 @@ static int32_t msm_actuator_set_param(struct msm_actuator_ctrl_t *a_ctrl,
 		a_ctrl->i2c_reg_tbl = NULL;
 		return -EFAULT;
 	}
+
+	if (a_ctrl->project_name && !strcmp(a_ctrl->project_name, "x2"))
+		pr_info("x2 AF: HAL init setting size %u\n",
+			set_info->actuator_params.init_setting_size);
 
 	if (set_info->actuator_params.init_setting_size &&
 		set_info->actuator_params.init_setting_size
