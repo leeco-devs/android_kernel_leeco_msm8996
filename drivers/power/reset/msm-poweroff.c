@@ -399,6 +399,11 @@ static void do_msm_restart(enum reboot_mode reboot_mode, const char *cmd)
 {
 	pr_notice("Going down for restart now\n");
 
+	if (!in_panic && (!cmd || !cmd[0])) {
+		pr_emerg("Forcing kernel panic on reboot to preserve pstore logs\n");
+		panic("reboot-pstore-dump");
+	}
+
 	msm_restart_prepare(cmd);
 
 #ifdef CONFIG_QCOM_DLOAD_MODE
