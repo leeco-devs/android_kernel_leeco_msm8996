@@ -1318,7 +1318,13 @@ static int32_t msm_actuator_bivcm_set_position(
 		next_lens_position = set_pos->pos[index];
 		delay = set_pos->delay[index];
 		rc = msm_actuator_bivcm_handle_i2c_ops(a_ctrl,
-		next_lens_position, hw_params, delay);
+			next_lens_position, hw_params, delay);
+		if (rc < 0) {
+			pr_err("%s:%d msm_actuator_bivcm_handle_i2c_ops failed\n",
+				__func__, __LINE__);
+			a_ctrl->i2c_tbl_index = 0;
+			return rc;
+		}
 		a_ctrl->i2c_tbl_index = 0;
 	}
 	CDBG("%s exit %d\n", __func__, __LINE__);
