@@ -42,17 +42,19 @@
 				vendor {
 					compatible = "android,vendor";
 					dev = "/dev/block/platform/soc/624000.ufshc/by-name/vendor";
+					mnt_point = "/vendor";
 					type = "ext4";
 					mnt_flags = "ro,barrier=1,discard";
-					fsmgr_flags = "wait";
+					fsmgr_flags = "wait,first_stage_mount";
 					status = "ok";
 				};
 				system {
 					compatible = "android,system";
 					dev = "/dev/block/platform/soc/624000.ufshc/by-name/system";
+					mnt_point = "/system";
 					type = "ext4";
 					mnt_flags = "ro,barrier=1,discard";
-					fsmgr_flags = "wait";
+					fsmgr_flags = "wait,first_stage_mount";
 					status = "ok";
 				};
 
