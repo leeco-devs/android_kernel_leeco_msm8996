@@ -67,10 +67,10 @@
 	ramoops {
 		compatible = "ramoops";
 		status = "ok";
-		record-size = <0x10000>;
-		console-size = <0x60000>;
-		ftrace-size = <0x10000>;
-		pmsg-size = <0x20000>;
+		record-size = <0x0 0x10000>;
+		console-size = <0x0 0x60000>;
+		ftrace-size = <0x0 0x10000>;
+		pmsg-size = <0x0 0x20000>;
 		memory-region = <&ramoops_mem>;
 	};
 
