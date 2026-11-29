@@ -644,6 +644,7 @@ CONFIG_QMI_ENCDEC=y
 
 # ===== vendor/leeco/leeco_msm8996-common.conf =====
 # LeEco msm8996 common options, merged on top of msm-perf_defconfig.
+# Fed to gen-defconfigs.py, which must be rerun after any edit here.
 CONFIG_VENDOR_LEECO=y
 
 # Shared Type-C CC-logic state and the controllers both boards carry.
@@ -722,6 +723,7 @@ CONFIG_QCA_CLD_WLAN=m
 
 # ===== vendor/leeco/leeco_zl1.conf =====
 # LeEco zl1, merged after leeco_msm8996-common.conf.
+# Fed to gen-defconfigs.py, which must be rerun after any edit here.
 CONFIG_PRODUCT_LE_ZL1=y
 CONFIG_SND_SOC_MAX98927=y
 CONFIG_SND_SOC_WCD_MBHC_ZL1=y

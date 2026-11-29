@@ -21,7 +21,10 @@ has nothing to override and the config step stays quiet.
 Sits next to its inputs and outputs so it is versioned with them and needs no
 tree root: run it from anywhere.
 
-Usage: ./gen-defconfigs.py
+Usage: ./gen-defconfigs.py            rewrite both defconfigs
+       ./gen-defconfigs.py --check    write nothing; exit 1 and name every
+                                      defconfig that no longer matches the
+                                      fragments
 """
 
 import os
@@ -93,12 +96,19 @@ def compose(dev, fragment):
     return "\n".join(out).rstrip("\n") + "\n"
 
 
-def main():
+def main(argv):
+    check = False
+    if argv == ["--check"]:
+        check = True
+    elif argv:
+        sys.exit("usage: gen-defconfigs.py [--check]")
+
     for path in (BASE, COMMON) + tuple(f for _, f in DEVICES):
         if not path.is_file():
             sys.exit("missing input: %s" % path)
 
     changed = 0
+    stale = []
     for dev, fragment in DEVICES:
         dest = HERE / ("%s_defconfig" % dev)
         text = compose(dev, fragment)
@@ -106,13 +116,24 @@ def main():
         if old == text:
             print("  same     %s (%d lines)" % (dest.name, text.count("\n")))
             continue
+        if check:
+            stale.append(dest.name)
+            print("  stale    %s" % dest.name)
+            continue
         tmp = dest.with_name(dest.name + ".tmp")
         tmp.write_text(text)
         os.replace(tmp, dest)             # never leave a half-written defconfig
         changed += 1
         print("  updated  %s (%d lines)" % (dest.name, text.count("\n")))
+
+    if check:
+        if stale:
+            sys.exit("%s no longer matches the fragments; rerun %s"
+                     % (", ".join(stale), Path(__file__).name))
+        print("%d up to date" % len(DEVICES))
+        return
     print("%d rewritten, %d unchanged" % (changed, len(DEVICES) - changed))
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])
