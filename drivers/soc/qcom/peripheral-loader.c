@@ -27,6 +27,7 @@
 #include <linux/list.h>
 #include <linux/list_sort.h>
 #include <linux/idr.h>
+#include <linux/smp.h>
 #include <linux/interrupt.h>
 #include <linux/of_gpio.h>
 #include <linux/of_address.h>
@@ -971,14 +972,28 @@ int pil_boot(struct pil_desc *desc)
 	if (ret)
 		goto release_fw;
 
+	/*
+	 * Boot-time diagnostics: every step names the CPU that ran it, so a stall
+	 * is attributed to a call and a CPU instead of being inferred from where
+	 * the console went quiet. A kworker can migrate, so read enter and done as
+	 * a pair: a matching pair did not move, a missing "done" names the call.
+	 */
+	pil_info(desc, "pil_boot cpu%d: mdt mapped\n", raw_smp_processor_id());
+
 	desc->priv->unvoted_flag = 0;
+	pil_info(desc, "pil_boot cpu%d: proxy_vote enter\n",
+			raw_smp_processor_id());
 	ret = pil_proxy_vote(desc);
 	if (ret) {
 		pil_err(desc, "Failed to proxy vote(rc:%d)\n", ret);
 		goto release_fw;
 	}
+	pil_info(desc, "pil_boot cpu%d: proxy_vote done\n",
+			raw_smp_processor_id());
 
 	trace_pil_event("before_init_image", desc);
+	pil_info(desc, "pil_boot cpu%d: init_image enter\n",
+			raw_smp_processor_id());
 	if (desc->ops->init_image)
 		ret = desc->ops->init_image(desc, fw->data, fw->size,
 			priv->region_start,
@@ -988,8 +1003,12 @@ int pil_boot(struct pil_desc *desc)
 		subsys_set_error(desc->subsys_dev, firmware_error_msg);
 		goto err_boot;
 	}
+	pil_info(desc, "pil_boot cpu%d: init_image done\n",
+			raw_smp_processor_id());
 
 	trace_pil_event("before_mem_setup", desc);
+	pil_info(desc, "pil_boot cpu%d: mem_setup enter\n",
+			raw_smp_processor_id());
 	if (desc->ops->mem_setup)
 		ret = desc->ops->mem_setup(desc, priv->region_start,
 				priv->region_end - priv->region_start);
@@ -997,6 +1016,8 @@ int pil_boot(struct pil_desc *desc)
 		pil_err(desc, "Memory setup error(rc:%d)\n", ret);
 		goto err_deinit_image;
 	}
+	pil_info(desc, "pil_boot cpu%d: mem_setup done\n",
+			raw_smp_processor_id());
 
 	if (desc->subsys_vmid > 0) {
 		ret = pil_assign_mem_to_subsys_and_linux(desc,
@@ -1012,9 +1033,13 @@ int pil_boot(struct pil_desc *desc)
 
 	trace_pil_event("before_load_seg", desc);
 	list_for_each_entry(seg, &desc->priv->segs, list) {
+		pil_info(desc, "pil_boot cpu%d: load_seg b%02d enter\n",
+				raw_smp_processor_id(), seg->num);
 		ret = pil_load_seg(desc, seg);
 		if (ret)
 			goto err_deinit_image;
+		pil_info(desc, "pil_boot cpu%d: load_seg b%02d done\n",
+				raw_smp_processor_id(), seg->num);
 	}
 
 	if (desc->subsys_vmid > 0) {
@@ -1031,12 +1056,16 @@ int pil_boot(struct pil_desc *desc)
 	}
 
 	trace_pil_event("before_auth_reset", desc);
+	pil_info(desc, "pil_boot cpu%d: auth_and_reset enter\n",
+			raw_smp_processor_id());
 	ret = desc->ops->auth_and_reset(desc);
 	if (ret) {
 		pil_err(desc, "Failed to bring out of reset(rc:%d)\n", ret);
 		subsys_set_error(desc->subsys_dev, firmware_error_msg);
 		goto err_auth_and_reset;
 	}
+	pil_info(desc, "pil_boot cpu%d: auth_and_reset done\n",
+			raw_smp_processor_id());
 	trace_pil_event("reset_done", desc);
 	pil_info(desc, "Brought out of reset\n");
 	desc->modem_ssr = false;
