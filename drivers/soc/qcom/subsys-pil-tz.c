@@ -587,16 +587,18 @@ static void pil_remove_proxy_vote(struct pil_desc *pil)
  * logs "init_image enter" and nothing logs again until the whole call returns,
  * so a stall inside it cannot be told apart from a stall in any of its steps.
  * Name each step as it starts, with the time since the call began, so the last
- * line in console-ramoops is the step that did not return.
+ * line in console-ramoops is the step that did not return. Every PAS stage past
+ * init_image logs the same way, so one boot names whichever stage stalls.
  *
- * The SCM steps at the end of this function enter the secure monitor, which
- * runs with interrupts masked: a step that never returns is also a CPU that can
- * no longer answer an IPI, which is why the watchdog ping and the
- * cpuidle-latency IPI both hang behind it.
+ * The SCM steps in these functions enter the secure monitor, which runs with
+ * interrupts masked: a step that never returns is also a CPU that can no longer
+ * answer an IPI, which is why the watchdog ping and the cpuidle-latency IPI both
+ * hang behind it.
  */
-static void pil_step(struct pil_desc *pil, const char *step, ktime_t start)
+static void pil_step(struct pil_desc *pil, const char *phase,
+		const char *step, ktime_t start)
 {
-	pr_info("pil_init_image %s cpu%d: %s (+%lldms)\n", pil->name,
+	pr_info("pil_%s %s cpu%d: %s (+%lldms)\n", phase, pil->name,
 		raw_smp_processor_id(), step,
 		ktime_ms_delta(ktime_get(), start));
 }
@@ -620,15 +622,15 @@ static int pil_init_image_trusted(struct pil_desc *pil,
 	ktime_t start = ktime_get();
 
 	if (d->subsys_desc.no_auth) {
-		pil_step(pil, "no_auth, nothing to do", start);
+		pil_step(pil, "init_image", "no_auth, nothing to do", start);
 		return 0;
 	}
-	pil_step(pil, "start", start);
+	pil_step(pil, "init_image", "start", start);
 
 	ret = scm_pas_enable_bw();
 	if (ret)
 		return ret;
-	pil_step(pil, "bandwidth on", start);
+	pil_step(pil, "init_image", "bandwidth on", start);
 	arch_setup_dma_ops(&dev, 0, 0, NULL, 0);
 
 	dev.coherent_dma_mask =
@@ -642,14 +644,14 @@ static int pil_init_image_trusted(struct pil_desc *pil,
 		return -ENOMEM;
 	}
 
-	pil_step(pil, "metadata buffer allocated", start);
+	pil_step(pil, "init_image", "metadata buffer allocated", start);
 
 	/* Make sure there are no mappings in PKMAP and fixmap */
 	kmap_flush_unused();
 	kmap_atomic_flush_unused();
 
 	memcpy(mdata_buf, metadata, size);
-	pil_step(pil, "metadata copied", start);
+	pil_step(pil, "init_image", "metadata copied", start);
 
 	request.proc = d->pas_id;
 	request.image_addr = mdata_phys;
@@ -658,7 +660,7 @@ static int pil_init_image_trusted(struct pil_desc *pil,
 	 * Last line before the secure monitor: if the record stops here, TZ is
 	 * where adsp_load_fw is spinning.
 	 */
-	pil_step(pil, "scm PAS_INIT_IMAGE enter", start);
+	pil_step(pil, "init_image", "scm PAS_INIT_IMAGE enter", start);
 
 	if (!is_scm_armv8()) {
 		ret = scm_call(SCM_SVC_PIL, PAS_INIT_IMAGE_CMD, &request,
@@ -695,14 +697,17 @@ static int pil_mem_setup_trusted(struct pil_desc *pil, phys_addr_t addr,
 	u32 scm_ret = 0;
 	int ret;
 	struct scm_desc desc = {0};
+	ktime_t start = ktime_get();
 
 	if (d->subsys_desc.no_auth)
 		return 0;
+	pil_step(pil, "mem_setup", "start", start);
 
 	request.proc = d->pas_id;
 	request.start_addr = addr;
 	request.len = size;
 
+	pil_step(pil, "mem_setup", "scm PAS_MEM_SETUP enter", start);
 	if (!is_scm_armv8()) {
 		ret = scm_call(SCM_SVC_PIL, PAS_MEM_SETUP_CMD, &request,
 				sizeof(request), &scm_ret, sizeof(scm_ret));
@@ -715,6 +720,11 @@ static int pil_mem_setup_trusted(struct pil_desc *pil, phys_addr_t addr,
 				&desc);
 		scm_ret = desc.ret[0];
 	}
+
+	pr_info("pil_mem_setup %s cpu%d: scm PAS_MEM_SETUP done rc=%d scm_ret=0x%x (+%lldms)\n",
+		pil->name, raw_smp_processor_id(), ret, scm_ret,
+		ktime_ms_delta(ktime_get(), start));
+
 	if (ret)
 		return ret;
 	return scm_ret;
@@ -726,9 +736,11 @@ static int pil_auth_and_reset(struct pil_desc *pil)
 	int rc;
 	u32 proc, scm_ret = 0;
 	struct scm_desc desc = {0};
+	ktime_t start = ktime_get();
 
 	if (d->subsys_desc.no_auth)
 		return 0;
+	pil_step(pil, "auth_and_reset", "start", start);
 
 	desc.args[0] = proc = d->pas_id;
 	desc.arginfo = SCM_ARGS(1);
@@ -736,15 +748,19 @@ static int pil_auth_and_reset(struct pil_desc *pil)
 	rc = enable_regulators(d, pil->dev, d->regs, d->reg_count, false);
 	if (rc)
 		return rc;
+	pil_step(pil, "auth_and_reset", "regulators on", start);
 
 	rc = prepare_enable_clocks(pil->dev, d->clks, d->clk_count);
 	if (rc)
 		goto err_clks;
+	pil_step(pil, "auth_and_reset", "clocks on", start);
 
 	rc = scm_pas_enable_bw();
 	if (rc)
 		goto err_reset;
+	pil_step(pil, "auth_and_reset", "bandwidth on", start);
 
+	pil_step(pil, "auth_and_reset", "scm PAS_AUTH_AND_RESET enter", start);
 	if (!is_scm_armv8()) {
 		rc = scm_call(SCM_SVC_PIL, PAS_AUTH_AND_RESET_CMD, &proc,
 				sizeof(proc), &scm_ret, sizeof(scm_ret));
@@ -753,6 +769,10 @@ static int pil_auth_and_reset(struct pil_desc *pil)
 			       PAS_AUTH_AND_RESET_CMD), &desc);
 		scm_ret = desc.ret[0];
 	}
+	pr_info("pil_auth_and_reset %s cpu%d: scm PAS_AUTH_AND_RESET done rc=%d scm_ret=0x%x (+%lldms)\n",
+		pil->name, raw_smp_processor_id(), rc, scm_ret,
+		ktime_ms_delta(ktime_get(), start));
+
 	scm_pas_disable_bw();
 	if (rc)
 		goto err_reset;
@@ -772,9 +792,11 @@ static int pil_shutdown_trusted(struct pil_desc *pil)
 	u32 proc, scm_ret = 0;
 	int rc;
 	struct scm_desc desc = {0};
+	ktime_t start = ktime_get();
 
 	if (d->subsys_desc.no_auth)
 		return 0;
+	pil_step(pil, "shutdown", "start", start);
 
 	desc.args[0] = proc = d->pas_id;
 	desc.arginfo = SCM_ARGS(1);
@@ -783,12 +805,15 @@ static int pil_shutdown_trusted(struct pil_desc *pil)
 					d->proxy_reg_count, true);
 	if (rc)
 		return rc;
+	pil_step(pil, "shutdown", "proxy regulators on", start);
 
 	rc = prepare_enable_clocks(pil->dev, d->proxy_clks,
 						d->proxy_clk_count);
 	if (rc)
 		goto err_clks;
+	pil_step(pil, "shutdown", "proxy clocks on", start);
 
+	pil_step(pil, "shutdown", "scm PAS_SHUTDOWN enter", start);
 	if (!is_scm_armv8()) {
 		rc = scm_call(SCM_SVC_PIL, PAS_SHUTDOWN_CMD, &proc,
 			      sizeof(proc), &scm_ret, sizeof(scm_ret));
@@ -797,6 +822,9 @@ static int pil_shutdown_trusted(struct pil_desc *pil)
 			       &desc);
 		scm_ret = desc.ret[0];
 	}
+	pr_info("pil_shutdown %s cpu%d: scm PAS_SHUTDOWN done rc=%d scm_ret=0x%x (+%lldms)\n",
+		pil->name, raw_smp_processor_id(), rc, scm_ret,
+		ktime_ms_delta(ktime_get(), start));
 
 	disable_unprepare_clocks(d->proxy_clks, d->proxy_clk_count);
 	disable_regulators(d, d->proxy_regs, d->proxy_reg_count, false);
