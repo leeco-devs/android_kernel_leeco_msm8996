@@ -2578,7 +2578,13 @@ int pi5usb_set_msm_usb_host_mode(bool mode)
 	struct dwc3_msm *mdwc = _msm_dwc;
 	struct dwc3 *dwc;
 
-	if (!mdwc)
+	/*
+	 * _msm_dwc is published at the top of dwc3_msm_probe, but mdwc->dwc3 is
+	 * only resolved near its end. A CC-logic driver can probe inside that
+	 * window; dereferencing mdwc->dwc3 there faults and panics the boot
+	 * before init runs (seen on the x2 with no USB cable attached).
+	 */
+	if (!mdwc || !mdwc->dwc3)
 		return -ENODEV;
 	dwc = platform_get_drvdata(mdwc->dwc3);
 	if (!dwc)
