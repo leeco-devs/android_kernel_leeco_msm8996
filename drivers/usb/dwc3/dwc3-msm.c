@@ -2579,12 +2579,10 @@ int pi5usb_set_msm_usb_host_mode(bool mode)
 	struct dwc3 *dwc;
 
 	/*
-	 * _msm_dwc is published at the top of dwc3_msm_probe, but mdwc->dwc3 is
-	 * only resolved near its end. A CC-logic driver can probe inside that
-	 * window; dereferencing mdwc->dwc3 there faults and panics the boot
-	 * before init runs (seen on the x2 with no USB cable attached).
+	 * _msm_dwc is published only once the probe has fully succeeded and is
+	 * cleared in remove(), so a non-NULL pointer is always safe to follow.
 	 */
-	if (!mdwc || !mdwc->dwc3)
+	if (!mdwc)
 		return -ENODEV;
 	dwc = platform_get_drvdata(mdwc->dwc3);
 	if (!dwc)
@@ -3220,10 +3218,6 @@ static int dwc3_msm_probe(struct platform_device *pdev)
 #if IS_ENABLED(CONFIG_FB_MSM_MDSS_HDMI_MHL_SII6400)
 	dwc3_mhl_dev = &pdev->dev;
 #endif
-#ifdef CONFIG_VENDOR_LEECO
-	_msm_dwc = mdwc;
-#endif
-
 	INIT_LIST_HEAD(&mdwc->req_complete_list);
 	INIT_WORK(&mdwc->resume_work, dwc3_resume_work);
 	INIT_WORK(&mdwc->restart_usb_work, dwc3_restart_usb_work);
@@ -3579,6 +3573,16 @@ static int dwc3_msm_probe(struct platform_device *pdev)
 	}
 
 	place_marker(boot_marker);
+
+#ifdef CONFIG_VENDOR_LEECO
+	/*
+	 * Publish only now that the controller is fully up: the CC logic reads
+	 * mdwc->dwc3, id_state and the workqueues through this pointer, and a
+	 * half-built mdwc is what panicked the boot before init ran on a
+	 * cable-less boot. dwc3_msm_remove() clears it again.
+	 */
+	_msm_dwc = mdwc;
+#endif
 
 	return 0;
 
