@@ -476,6 +476,19 @@ static int msm_watchdog_remove(struct platform_device *pdev)
 	return 0;
 }
 
+/*
+ * The CPU that stopped the pet is by definition one that never took the IPI,
+ * so read every CPU's current task and stack out of memory: asking a wedged
+ * CPU to dump itself would hang exactly like ping_other_cpus() does.
+ */
+static void dump_cpu_tasks(void)
+{
+	int cpu;
+
+	for_each_online_cpu(cpu)
+		dump_cpu_task(cpu);
+}
+
 void msm_trigger_wdog_bite(void)
 {
 	if (!wdog_data)
@@ -509,6 +522,7 @@ static irqreturn_t wdog_bark_handler(int irq, void *dev_id)
 		wdog_dd->last_pet, nanosec_rem / 1000);
 	if (wdog_dd->do_ipi_ping)
 		dump_cpu_alive_mask(wdog_dd);
+	dump_cpu_tasks();
 	msm_trigger_wdog_bite();
 	panic("Failed to cause a watchdog bite! - Falling back to kernel panic!");
 	return IRQ_HANDLED;
