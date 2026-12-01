@@ -21,6 +21,7 @@
 #include <linux/interrupt.h>
 #include <linux/of_gpio.h>
 #include <linux/delay.h>
+#include <linux/ktime.h>
 
 #include <linux/msm-bus-board.h>
 #include <linux/msm-bus.h>
@@ -581,6 +582,25 @@ static void pil_remove_proxy_vote(struct pil_desc *pil)
 	disable_regulators(d, d->proxy_regs, d->proxy_reg_count, true);
 }
 
+/*
+ * pil_init_image_trusted() is where adsp_load_fw was last seen alive: pil_boot()
+ * logs "init_image enter" and nothing logs again until the whole call returns,
+ * so a stall inside it cannot be told apart from a stall in any of its steps.
+ * Name each step as it starts, with the time since the call began, so the last
+ * line in console-ramoops is the step that did not return.
+ *
+ * The SCM steps at the end of this function enter the secure monitor, which
+ * runs with interrupts masked: a step that never returns is also a CPU that can
+ * no longer answer an IPI, which is why the watchdog ping and the
+ * cpuidle-latency IPI both hang behind it.
+ */
+static void pil_step(struct pil_desc *pil, const char *step, ktime_t start)
+{
+	pr_info("pil_init_image %s cpu%d: %s (+%lldms)\n", pil->name,
+		raw_smp_processor_id(), step,
+		ktime_ms_delta(ktime_get(), start));
+}
+
 static int pil_init_image_trusted(struct pil_desc *pil,
 		const u8 *metadata, size_t size,
 		 phys_addr_t addr, size_t sz)
@@ -597,13 +617,18 @@ static int pil_init_image_trusted(struct pil_desc *pil,
 	DEFINE_DMA_ATTRS(attrs);
 	struct device dev = {0};
 	struct scm_desc desc = {0};
+	ktime_t start = ktime_get();
 
-	if (d->subsys_desc.no_auth)
+	if (d->subsys_desc.no_auth) {
+		pil_step(pil, "no_auth, nothing to do", start);
 		return 0;
+	}
+	pil_step(pil, "start", start);
 
 	ret = scm_pas_enable_bw();
 	if (ret)
 		return ret;
+	pil_step(pil, "bandwidth on", start);
 	arch_setup_dma_ops(&dev, 0, 0, NULL, 0);
 
 	dev.coherent_dma_mask =
@@ -617,14 +642,23 @@ static int pil_init_image_trusted(struct pil_desc *pil,
 		return -ENOMEM;
 	}
 
+	pil_step(pil, "metadata buffer allocated", start);
+
 	/* Make sure there are no mappings in PKMAP and fixmap */
 	kmap_flush_unused();
 	kmap_atomic_flush_unused();
 
 	memcpy(mdata_buf, metadata, size);
+	pil_step(pil, "metadata copied", start);
 
 	request.proc = d->pas_id;
 	request.image_addr = mdata_phys;
+
+	/*
+	 * Last line before the secure monitor: if the record stops here, TZ is
+	 * where adsp_load_fw is spinning.
+	 */
+	pil_step(pil, "scm PAS_INIT_IMAGE enter", start);
 
 	if (!is_scm_armv8()) {
 		ret = scm_call(SCM_SVC_PIL, PAS_INIT_IMAGE_CMD, &request,
@@ -637,6 +671,10 @@ static int pil_init_image_trusted(struct pil_desc *pil,
 				&desc);
 		scm_ret = desc.ret[0];
 	}
+
+	pr_info("pil_init_image %s cpu%d: scm PAS_INIT_IMAGE done rc=%d scm_ret=0x%x (+%lldms)\n",
+		pil->name, raw_smp_processor_id(), ret, scm_ret,
+		ktime_ms_delta(ktime_get(), start));
 
 	dma_free_attrs(&dev, size, mdata_buf, mdata_phys, &attrs);
 	scm_pas_disable_bw();
