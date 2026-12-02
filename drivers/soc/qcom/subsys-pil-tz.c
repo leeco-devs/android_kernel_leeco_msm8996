@@ -636,6 +636,13 @@ static int pil_init_image_trusted(struct pil_desc *pil,
 	dev.coherent_dma_mask =
 		DMA_BIT_MASK(sizeof(dma_addr_t) * 8);
 	dma_set_attr(DMA_ATTR_STRONGLY_ORDERED, &attrs);
+	/*
+	 * The metadata buffer is the only thing between "bandwidth on" and
+	 * "metadata buffer allocated", and it is where x2 stops: name the
+	 * allocation so a record that ends here is not mistaken for a stall in
+	 * the secure monitor, which is three steps further on.
+	 */
+	pil_step(pil, "init_image", "metadata dma_alloc enter", start);
 	mdata_buf = dma_alloc_attrs(&dev, size, &mdata_phys, GFP_KERNEL,
 					&attrs);
 	if (!mdata_buf) {
