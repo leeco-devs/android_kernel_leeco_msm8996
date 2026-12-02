@@ -381,7 +381,15 @@ static void ping_other_cpus(struct msm_watchdog_data *wdog_dd)
 				cpumask_pr_args(&wdog_dd->alive_mask));
 			smp_call_function_single(cpu, keep_alive_response,
 						 wdog_dd, 1);
+			continue;
 		}
+		/*
+		 * A skipped CPU is never pinged and never sets its alive bit, so a
+		 * round that skips every CPU prints no ping line at all. Name the
+		 * skips so an empty round cannot be read as a round that never ran.
+		 */
+		pr_info("msm_watchdog: skip cpu%d (pc=%d iso=%d)\n",
+			cpu, cpu_idle_pc_state[cpu], cpu_isolated(cpu));
 	}
 }
 
@@ -390,6 +398,8 @@ static void pet_task_wakeup(unsigned long data)
 	struct msm_watchdog_data *wdog_dd =
 		(struct msm_watchdog_data *)data;
 	wdog_dd->timer_expired = true;
+	pr_info("msm_watchdog: pet timer fired cpu%d\n",
+		raw_smp_processor_id());
 	wake_up(&wdog_dd->pet_complete);
 }
 
@@ -406,6 +416,16 @@ static __ref int watchdog_kthread(void *arg)
 			wdog_dd->pet_complete,
 			wdog_dd->timer_expired) != 0)
 			;
+
+		/*
+		 * The timer line says the pet was due; this one says the pet
+		 * actually started, and on which CPU. A bark with the timer line
+		 * but not this line means the wakeup never reached this thread
+		 * inside the one second the hardware allows.
+		 */
+		pr_info("msm_watchdog: kthread woke cpu%d en=%d usr_pet=%d\n",
+			raw_smp_processor_id(), enable,
+			wdog_dd->user_pet_enabled);
 
 		if (wdog_dd->do_ipi_ping)
 			ping_other_cpus(wdog_dd);
@@ -425,6 +445,8 @@ static __ref int watchdog_kthread(void *arg)
 		/* Check again before scheduling *
 		 * Could have been changed on other cpu */
 		mod_timer(&wdog_dd->pet_timer, jiffies + delay_time);
+		pr_info("msm_watchdog: pet armed +%ums\n",
+			jiffies_to_msecs(delay_time));
 	}
 	return 0;
 }
