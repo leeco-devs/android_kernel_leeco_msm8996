@@ -589,11 +589,6 @@ static void pil_remove_proxy_vote(struct pil_desc *pil)
  * Name each step as it starts, with the time since the call began, so the last
  * line in console-ramoops is the step that did not return. Every PAS stage past
  * init_image logs the same way, so one boot names whichever stage stalls.
- *
- * The SCM steps in these functions enter the secure monitor, which runs with
- * interrupts masked: a step that never returns is also a CPU that can no longer
- * answer an IPI, which is why the watchdog ping and the cpuidle-latency IPI both
- * hang behind it.
  */
 static void pil_step(struct pil_desc *pil, const char *phase,
 		const char *step, ktime_t start)
@@ -636,12 +631,7 @@ static int pil_init_image_trusted(struct pil_desc *pil,
 	dev.coherent_dma_mask =
 		DMA_BIT_MASK(sizeof(dma_addr_t) * 8);
 	dma_set_attr(DMA_ATTR_STRONGLY_ORDERED, &attrs);
-	/*
-	 * The metadata buffer is the only thing between "bandwidth on" and
-	 * "metadata buffer allocated", and it is where x2 stops: name the
-	 * allocation so a record that ends here is not mistaken for a stall in
-	 * the secure monitor, which is three steps further on.
-	 */
+	/* The only call between "bandwidth on" and "metadata buffer allocated". */
 	pil_step(pil, "init_image", "metadata dma_alloc enter", start);
 	mdata_buf = dma_alloc_attrs(&dev, size, &mdata_phys, GFP_KERNEL,
 					&attrs);

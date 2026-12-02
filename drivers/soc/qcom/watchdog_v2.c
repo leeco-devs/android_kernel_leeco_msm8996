@@ -381,15 +381,7 @@ static void ping_other_cpus(struct msm_watchdog_data *wdog_dd)
 				cpumask_pr_args(&wdog_dd->alive_mask));
 			smp_call_function_single(cpu, keep_alive_response,
 						 wdog_dd, 1);
-			continue;
 		}
-		/*
-		 * A skipped CPU is never pinged and never sets its alive bit, so a
-		 * round that skips every CPU prints no ping line at all. Name the
-		 * skips so an empty round cannot be read as a round that never ran.
-		 */
-		pr_info("msm_watchdog: skip cpu%d (pc=%d iso=%d)\n",
-			cpu, cpu_idle_pc_state[cpu], cpu_isolated(cpu));
 	}
 }
 
@@ -445,8 +437,8 @@ static __ref int watchdog_kthread(void *arg)
 		/* Check again before scheduling *
 		 * Could have been changed on other cpu */
 		mod_timer(&wdog_dd->pet_timer, jiffies + delay_time);
-		pr_info("msm_watchdog: pet armed +%ums\n",
-			jiffies_to_msecs(delay_time));
+		/* Reached only when the ping round and the pet both completed. */
+		pr_info("msm_watchdog: pet armed\n");
 	}
 	return 0;
 }
