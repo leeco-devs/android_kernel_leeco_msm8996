@@ -526,10 +526,18 @@ static irqreturn_t wdog_bark_handler(int irq, void *dev_id)
 	struct msm_watchdog_data *wdog_dd = (struct msm_watchdog_data *)dev_id;
 	unsigned long nanosec_rem;
 	unsigned long long t = sched_clock();
+	unsigned long jiff = get_jiffies_64();
 
 	nanosec_rem = do_div(t, 1000000000);
 	printk(KERN_INFO "Watchdog bark! Now = %lu.%06lu\n", (unsigned long) t,
 		nanosec_rem / 1000);
+	/*
+	 * sched_clock() runs on the hardware counter whatever the tick does;
+	 * jiffies only moves with the tick, so a gap between the two means the
+	 * timer wheel stopped, and the deferrable pet with it.
+	 */
+	printk(KERN_INFO "Watchdog bark! jiffies = %lu (%u ms)\n",
+		jiff, jiffies_to_msecs(jiff));
 
 	nanosec_rem = do_div(wdog_dd->last_pet, 1000000000);
 	printk(KERN_INFO "Watchdog last pet at %lu.%06lu\n", (unsigned long)
