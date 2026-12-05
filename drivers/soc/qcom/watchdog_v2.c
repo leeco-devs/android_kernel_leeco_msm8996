@@ -408,6 +408,8 @@ static __ref int watchdog_kthread(void *arg)
 
 	sched_setscheduler(current, SCHED_FIFO, &param);
 	while (!kthread_should_stop()) {
+		bool petted = false;
+
 		while (wait_event_interruptible(
 			wdog_dd->pet_complete,
 			wdog_dd->timer_expired) != 0)
@@ -432,6 +434,7 @@ static __ref int watchdog_kthread(void *arg)
 		if (enable && pet_early && !wdog_dd->user_pet_enabled) {
 			delay_time = msecs_to_jiffies(wdog_dd->pet_time);
 			pet_watchdog(wdog_dd);
+			petted = true;
 		}
 
 		if (wdog_dd->do_ipi_ping)
@@ -445,7 +448,13 @@ static __ref int watchdog_kthread(void *arg)
 		wdog_dd->timer_expired = false;
 		wdog_dd->user_pet_complete = !wdog_dd->user_pet_enabled;
 
-		if (enable && (!pet_early || wdog_dd->user_pet_enabled)) {
+		/*
+		 * Exactly one pet per round: the early one above when it ran, the
+		 * usual one here otherwise. Keying off what happened rather than off
+		 * the same three flags keeps it one pet even if user_pet_enabled is
+		 * flipped while the ping is blocked.
+		 */
+		if (enable && !petted) {
 			delay_time = msecs_to_jiffies(wdog_dd->pet_time);
 			pet_watchdog(wdog_dd);
 		}
