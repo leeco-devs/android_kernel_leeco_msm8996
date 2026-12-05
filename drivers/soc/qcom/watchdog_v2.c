@@ -395,6 +395,10 @@ static void pet_task_wakeup(unsigned long data)
 	wake_up(&wdog_dd->pet_complete);
 }
 
+/* Bring-up: stamp WDT0_RST before the ping can block on a wedged CPU. */
+static bool pet_early = 1;
+module_param(pet_early, bool, 0644);
+
 static __ref int watchdog_kthread(void *arg)
 {
 	struct msm_watchdog_data *wdog_dd =
@@ -419,6 +423,17 @@ static __ref int watchdog_kthread(void *arg)
 			raw_smp_processor_id(), enable,
 			wdog_dd->user_pet_enabled);
 
+		/*
+		 * Bring-up: stamp the hardware before the ping, so a CPU that
+		 * never answers costs one bark_time instead of an immediate bark.
+		 * The kthread never re-enters the loop while blocked in the ping,
+		 * so this buys exactly one round.
+		 */
+		if (enable && pet_early && !wdog_dd->user_pet_enabled) {
+			delay_time = msecs_to_jiffies(wdog_dd->pet_time);
+			pet_watchdog(wdog_dd);
+		}
+
 		if (wdog_dd->do_ipi_ping)
 			ping_other_cpus(wdog_dd);
 
@@ -430,7 +445,7 @@ static __ref int watchdog_kthread(void *arg)
 		wdog_dd->timer_expired = false;
 		wdog_dd->user_pet_complete = !wdog_dd->user_pet_enabled;
 
-		if (enable) {
+		if (enable && (!pet_early || wdog_dd->user_pet_enabled)) {
 			delay_time = msecs_to_jiffies(wdog_dd->pet_time);
 			pet_watchdog(wdog_dd);
 		}
