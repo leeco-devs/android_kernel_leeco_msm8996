@@ -721,6 +721,18 @@ CONFIG_TOUCHSCREEN_ATMEL_MXT_LETV=y
 # from msm-perf_defconfig, so this is the only missing piece.
 CONFIG_QCA_CLD_WLAN=m
 
+# Android cgroup controllers listed in system/etc/cgroups.json. Without
+# these, libprocessgroup fails to mount blkio, cpuset, memory and schedtune
+# and init cannot copy the cpuset cpu/mem lists.
+CONFIG_CPUSETS=y
+CONFIG_MEMCG=y
+CONFIG_BLK_CGROUP=y
+CONFIG_SCHED_TUNE=y
+CONFIG_CGROUP_SCHEDTUNE=y
+
+# zram comp_algorithm lz4, selected by init.qcom.rc.
+CONFIG_CRYPTO_LZ4=y
+
 # ===== vendor/leeco/leeco_zl1.conf =====
 # LeEco zl1, merged after leeco_msm8996-common.conf.
 # Fed to gen-defconfigs.py, which must be rerun after any edit here.
