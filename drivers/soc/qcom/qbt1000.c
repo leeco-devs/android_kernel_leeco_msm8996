@@ -1114,7 +1114,7 @@ static int qbt1000_read_device_tree(struct platform_device *pdev,
 	struct qbt1000_drvdata *drvdata)
 {
 	int rc = 0;
-	uint8_t clkcnt = 0;
+	int clkcnt = 0;
 	int index = 0;
 	uint32_t rate;
 	const char *clock_name;
@@ -1123,7 +1123,7 @@ static int qbt1000_read_device_tree(struct platform_device *pdev,
 
 	/* obtain number of clocks from hw config */
 	clkcnt = of_property_count_strings(pdev->dev.of_node, "clock-names");
-	if (IS_ERR_VALUE(drvdata->clock_count)) {
+	if (clkcnt <= 0) {
 		pr_err("failed to get clock names\n");
 		rc = -EINVAL;
 		goto end;
