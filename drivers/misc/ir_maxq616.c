@@ -70,7 +70,7 @@ static ssize_t enable_store(struct kobject *kobj, struct kobj_attribute *attr, c
 static struct kobj_attribute enable_attr = {
 	.attr	= {
 		.name = __stringify(enable),
-		.mode = 0666,
+		.mode = 0644,
 	},
 	.show	= enable_show,
 	.store	= enable_store,
