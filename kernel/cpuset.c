@@ -2115,6 +2115,8 @@ static void cpuset_bind(struct cgroup_subsys_state *root_css)
 	} else {
 		cpumask_copy(top_cpuset.cpus_allowed,
 			     top_cpuset.effective_cpus);
+		cpumask_copy(top_cpuset.cpus_requested,
+			     top_cpuset.effective_cpus);
 		top_cpuset.mems_allowed = top_cpuset.effective_mems;
 	}
 
@@ -2362,8 +2364,10 @@ static void cpuset_hotplug_workfn(struct work_struct *work)
 	/* synchronize cpus_allowed to cpu_active_mask */
 	if (cpus_updated) {
 		spin_lock_irq(&callback_lock);
-		if (!on_dfl)
+		if (!on_dfl) {
 			cpumask_copy(top_cpuset.cpus_allowed, &new_cpus);
+			cpumask_copy(top_cpuset.cpus_requested, &new_cpus);
+		}
 		cpumask_copy(top_cpuset.effective_cpus, &new_cpus);
 		spin_unlock_irq(&callback_lock);
 		/* we don't mess with cpumasks of tasks in top_cpuset */
@@ -2453,6 +2457,14 @@ static struct notifier_block cpuset_track_online_nodes_nb = {
 void __init cpuset_init_smp(void)
 {
 	cpumask_copy(top_cpuset.cpus_allowed, cpu_active_mask);
+	/*
+	 * Keep the top cpuset's requested mask within the CPUs that are
+	 * actually present.  With maxcpus=N, cpuset_init() set every possible
+	 * bit in cpus_requested, but smp_prepare_cpus() never marks the CPUs
+	 * left out as present, so copying the top "cpus" file into a child
+	 * cpuset would fail with -EINVAL.
+	 */
+	cpumask_copy(top_cpuset.cpus_requested, cpu_active_mask);
 	top_cpuset.mems_allowed = node_states[N_MEMORY];
 	top_cpuset.old_mems_allowed = top_cpuset.mems_allowed;
 
