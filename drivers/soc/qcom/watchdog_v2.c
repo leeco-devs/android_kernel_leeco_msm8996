@@ -515,6 +515,29 @@ static int msm_watchdog_remove(struct platform_device *pdev)
 }
 
 /*
+ * A CPU that never came back from the secure monitor cannot answer the ping
+ * or report an RCU quiescent state, and its task dump only shows what it was
+ * parked on. Name the call it is inside instead, so the record says which
+ * SMC wedged it rather than leaving a task in __switch_to to interpret.
+ */
+static void dump_cpu_scm_calls(void)
+{
+	u64 fn_id, elapsed_ms;
+	bool any = false;
+	int cpu;
+
+	for_each_online_cpu(cpu) {
+		if (!scm_in_flight_get(cpu, &fn_id, &elapsed_ms))
+			continue;
+		printk(KERN_INFO "msm_watchdog: cpu%d in SCM call 0x%llx for %llu ms\n",
+			cpu, fn_id, elapsed_ms);
+		any = true;
+	}
+	if (!any)
+		printk(KERN_INFO "msm_watchdog: no cpu inside an SCM call\n");
+}
+
+/*
  * The CPU that stopped the pet is by definition one that never took the IPI,
  * so read every CPU's current task and stack out of memory: asking a wedged
  * CPU to dump itself would hang exactly like ping_other_cpus() does.
@@ -568,6 +591,7 @@ static irqreturn_t wdog_bark_handler(int irq, void *dev_id)
 		wdog_dd->last_pet, nanosec_rem / 1000);
 	if (wdog_dd->do_ipi_ping)
 		dump_cpu_alive_mask(wdog_dd);
+	dump_cpu_scm_calls();
 	dump_cpu_tasks();
 	msm_trigger_wdog_bite();
 	panic("Failed to cause a watchdog bite! - Falling back to kernel panic!");

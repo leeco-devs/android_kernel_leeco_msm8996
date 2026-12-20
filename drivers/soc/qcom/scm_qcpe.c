@@ -1380,3 +1380,13 @@ bool scm_is_secure_device(void)
 		return false;
 }
 EXPORT_SYMBOL(scm_is_secure_device);
+
+/*
+ * The SCM call a CPU is inside. QCPE forwards the call to a hypervisor, so
+ * there is no secure monitor for a CPU to wedge in and nothing to report.
+ */
+bool scm_in_flight_get(int cpu, u64 *fn_id, u64 *elapsed_ms)
+{
+	return false;
+}
+EXPORT_SYMBOL(scm_in_flight_get);

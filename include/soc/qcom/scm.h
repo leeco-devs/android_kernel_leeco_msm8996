@@ -130,6 +130,14 @@ extern u32 scm_io_read(phys_addr_t address);
 extern int scm_io_write(phys_addr_t address, u32 val);
 extern bool scm_is_secure_device(void);
 
+/*
+ * Report the SCM call a CPU is inside. A CPU that never comes back from the
+ * secure monitor cannot answer an IPI or report an RCU quiescent state, and
+ * its task dump only shows what it was parked on, so the watchdog bark reads
+ * this out of memory instead. Returns false when @cpu is not in a call.
+ */
+extern bool scm_in_flight_get(int cpu, u64 *fn_id, u64 *elapsed_ms);
+
 #define SCM_HDCP_MAX_REG 5
 
 struct scm_hdcp_req {
@@ -238,6 +246,11 @@ static inline int scm_io_write(phys_addr_t address, u32 val)
 }
 
 static inline bool scm_is_secure_device(void)
+{
+	return false;
+}
+
+static inline bool scm_in_flight_get(int cpu, u64 *fn_id, u64 *elapsed_ms)
 {
 	return false;
 }

@@ -19,6 +19,7 @@
 #include <linux/init.h>
 #include <linux/delay.h>
 #include <linux/ktime.h>
+#include <linux/percpu.h>
 
 #include <asm/cacheflush.h>
 #include <asm/compiler.h>
@@ -61,6 +62,56 @@ DEFINE_MUTEX(scm_lmh_lock);
  * costs more than waiting it out.
  */
 #define SCM_INTERRUPTED_TIMEOUT_MS 2000
+
+/*
+ * The call a CPU is inside, for the watchdog bark to read. A CPU that never
+ * returns from the secure monitor cannot report anything itself, so the
+ * record is written before the SMC and cleared after it; a wedged CPU keeps
+ * its record set and the bark names the call instead of dumping a task that
+ * is merely parked on the stack.
+ *
+ * The id is the function id handed to the monitor on the armv8 paths, and
+ * the command buffer address on the legacy scm_call() path, which is not
+ * used once is_scm_armv8() is true.
+ */
+struct scm_in_flight {
+	ktime_t start;
+	u64 id;
+};
+
+static DEFINE_PER_CPU(struct scm_in_flight, scm_in_flight);
+
+static inline void scm_in_flight_enter(u64 id)
+{
+	struct scm_in_flight *s = this_cpu_ptr(&scm_in_flight);
+
+	s->start = ktime_get();
+	/* Publish the timestamp before the id that makes the record valid. */
+	smp_wmb();
+	WRITE_ONCE(s->id, id);
+}
+
+static inline void scm_in_flight_exit(void)
+{
+	WRITE_ONCE(this_cpu_ptr(&scm_in_flight)->id, 0);
+}
+
+bool scm_in_flight_get(int cpu, u64 *fn_id, u64 *elapsed_ms)
+{
+	struct scm_in_flight *s = per_cpu_ptr(&scm_in_flight, cpu);
+	u64 id = READ_ONCE(s->id);
+	ktime_t start;
+
+	if (!id)
+		return false;
+
+	smp_rmb();
+	start = s->start;
+	*fn_id = id;
+	*elapsed_ms = ktime_ms_delta(ktime_get(), start);
+	return true;
+}
+EXPORT_SYMBOL(scm_in_flight_get);
 
 #define N_EXT_SCM_ARGS 7
 #define FIRST_EXT_ARG_IDX 3
@@ -242,6 +293,7 @@ static int smc(u32 cmd_addr)
 	 * interrupted call back as the command.
 	 */
 	timeout = ktime_add_ms(ktime_get(), SCM_INTERRUPTED_TIMEOUT_MS);
+	scm_in_flight_enter(cmd_addr);
 	do {
 		r0 = 1;
 		r1 = (uintptr_t)&context_id;
@@ -259,6 +311,7 @@ static int smc(u32 cmd_addr)
 			: "r" (r0), "r" (r1), "r" (r2)
 			: "r3");
 	} while (scm_retry_interrupted(r0, timeout));
+	scm_in_flight_exit();
 	if (r0 == SCM_INTERRUPTED)
 		return -ETIMEDOUT;
 
@@ -451,6 +504,7 @@ static int __scm_call_armv8_64(u64 x0, u64 x1, u64 x2, u64 x3, u64 x4, u64 x5,
 	ktime_t timeout;
 
 	timeout = ktime_add_ms(ktime_get(), SCM_INTERRUPTED_TIMEOUT_MS);
+	scm_in_flight_enter(x0);
 	do {
 		r0 = x0;
 		r1 = x1;
@@ -485,6 +539,7 @@ static int __scm_call_armv8_64(u64 x0, u64 x1, u64 x2, u64 x3, u64 x4, u64 x5,
 			: "x7", "x8", "x9", "x10", "x11", "x12", "x13",
 			  "x14", "x15", "x16", "x17");
 	} while (scm_retry_interrupted(r0, timeout));
+	scm_in_flight_exit();
 	if (r0 == SCM_INTERRUPTED)
 		return -ETIMEDOUT;
 
@@ -511,6 +566,7 @@ static int __scm_call_armv8_32(u32 w0, u32 w1, u32 w2, u32 w3, u32 w4, u32 w5,
 	ktime_t timeout;
 
 	timeout = ktime_add_ms(ktime_get(), SCM_INTERRUPTED_TIMEOUT_MS);
+	scm_in_flight_enter(w0);
 	do {
 		r0 = w0;
 		r1 = w1;
@@ -546,6 +602,7 @@ static int __scm_call_armv8_32(u32 w0, u32 w1, u32 w2, u32 w3, u32 w4, u32 w5,
 			"x14", "x15", "x16", "x17");
 
 	} while (scm_retry_interrupted(r0, timeout));
+	scm_in_flight_exit();
 	if (r0 == SCM_INTERRUPTED)
 		return -ETIMEDOUT;
 
@@ -574,6 +631,7 @@ static int __scm_call_armv8_32(u32 w0, u32 w1, u32 w2, u32 w3, u32 w4, u32 w5,
 	ktime_t timeout;
 
 	timeout = ktime_add_ms(ktime_get(), SCM_INTERRUPTED_TIMEOUT_MS);
+	scm_in_flight_enter(w0);
 	do {
 		r0 = w0;
 		r1 = w1;
@@ -607,6 +665,7 @@ static int __scm_call_armv8_32(u32 w0, u32 w1, u32 w2, u32 w3, u32 w4, u32 w5,
 			 "r" (r5), "r" (r6));
 
 	} while (scm_retry_interrupted(r0, timeout));
+	scm_in_flight_exit();
 	if (r0 == SCM_INTERRUPTED)
 		return -ETIMEDOUT;
 
