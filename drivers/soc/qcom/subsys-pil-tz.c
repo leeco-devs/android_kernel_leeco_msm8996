@@ -642,6 +642,8 @@ static int pil_init_image_trusted(struct pil_desc *pil,
 	}
 
 	pil_step(pil, "init_image", "metadata buffer allocated", start);
+	pr_info("pil_init_image %s cpu%d: metadata at %pa size %zu\n",
+		pil->name, raw_smp_processor_id(), &mdata_phys, size);
 
 	/* Make sure there are no mappings in PKMAP and fixmap */
 	kmap_flush_unused();
