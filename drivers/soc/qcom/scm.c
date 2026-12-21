@@ -20,6 +20,7 @@
 #include <linux/delay.h>
 #include <linux/ktime.h>
 #include <linux/percpu.h>
+#include <linux/kthread.h>
 
 #include <asm/cacheflush.h>
 #include <asm/compiler.h>
@@ -1443,3 +1444,34 @@ bool scm_is_secure_device(void)
 		return false;
 }
 EXPORT_SYMBOL(scm_is_secure_device);
+
+/*
+ * A heartbeat independent of the secure monitor. The watchdog can only say
+ * which CPU was inside an SMC call when petting stopped; it cannot say whether
+ * the monitor stopped answering or the whole machine stopped running. This
+ * prints from an ordinary kthread instead, so a record that keeps printing
+ * while a CPU sits in an SMC proves the monitor is the thing that is gone,
+ * and a record that stops printing proves the machine froze underneath it.
+ */
+static int scm_heartbeat_fn(void *unused)
+{
+	u64 ms;
+
+	for (ms = 0; ms < 30000; ms += 500) {
+		pr_info("scm_hb: %llu ms cpu%d\n", ms, raw_smp_processor_id());
+		msleep(500);
+	}
+	pr_info("scm_hb: done\n");
+	return 0;
+}
+
+static int __init scm_heartbeat_init(void)
+{
+	struct task_struct *t;
+
+	t = kthread_run(scm_heartbeat_fn, NULL, "scm_hb");
+	if (IS_ERR(t))
+		return PTR_ERR(t);
+	return 0;
+}
+late_initcall(scm_heartbeat_init);
