@@ -604,8 +604,14 @@ static irqreturn_t wdog_bark_handler(int irq, void *dev_id)
 		dump_cpu_alive_mask(wdog_dd);
 	dump_cpu_scm_calls();
 	dump_cpu_tasks();
-	msm_trigger_wdog_bite();
-	panic("Failed to cause a watchdog bite! - Falling back to kernel panic!");
+	/*
+	 * Panic instead of biting. The bite resets the SoC from inside the
+	 * secure monitor, so nothing the handler printed reaches ramoops and
+	 * the next boot has no record of the wedge. A panic goes through
+	 * kmsg_dump, which writes the whole dump into the ramoops dmesg zone
+	 * before panic_timeout reboots.
+	 */
+	panic("msm_watchdog: pet stopped, dumping and rebooting");
 	return IRQ_HANDLED;
 }
 
