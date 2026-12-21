@@ -720,17 +720,19 @@ CONFIG_TOUCHSCREEN_ATMEL_MXT_LETV=y
 # from msm-perf_defconfig, so this is the only missing piece.
 CONFIG_QCA_CLD_WLAN=m
 
-# Kryo E74/E75 secure-monitor errata workaround. msm8996's Kryo cores need
-# the workaround re-applied to every CPU that comes online, which is what
-# scm-errata.c does from its CPU_STARTING notifier. The 3.18 configs enable
-# it as CONFIG_MSM_SCM_ERRATA; the msm8998 base this tree comes from does
-# not, because Kryo 280 has neither erratum. Without it a CPU that has been
-# hotplugged and brought back runs without the workaround, and an SMC call
-# from it can fail to return. DEBUG_FS is named here rather than left to the
-# TRACING select so the option cannot drop out if the tracer is ever turned
-# off; the built config already has it on.
+# Kryo E74/E75 secure-monitor errata workaround. scm-errata.c re-applies it to
+# every CPU from a CPU_STARTING notifier, and each application is a
+# scm_call2_atomic() -- which, by construction, does NOT take scm_lock. That
+# makes it the only unlocked entry into the secure monitor in this kernel: any
+# other CPU already inside a locked SMC call can be joined in EL3 by a CPU
+# coming online. The other 4.4 msm8996 trees that boot this SoC (Xiaomi's, and
+# the x2 4.4 port) leave this option off; 3.18 enables it, as this tree did
+# until now. SCM_KRYO_ERRATA_ID is 0x12 on SCM_SVC_BOOT.
+#
+# DEBUG_FS is named here rather than left to the TRACING select so the option
+# cannot drop out if the tracer is ever turned off.
 CONFIG_DEBUG_FS=y
-CONFIG_QCOM_SCM_ERRATA=y
+# CONFIG_QCOM_SCM_ERRATA is not set
 
 # XPU violation behaviour. The msm-perf_defconfig base turns this on and takes
 # its early_initcall, one SCM call to set whether violations are fatal; the 3.18

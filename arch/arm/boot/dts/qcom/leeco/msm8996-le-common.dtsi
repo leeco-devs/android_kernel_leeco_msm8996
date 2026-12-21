@@ -350,16 +350,8 @@
 	};
 };
 
-/*
- * Test switch for the secure-world freeze: with the qseecom device gone,
- * /dev/qseecom never appears, qseecomd exits, and the system boot makes no
- * calls into TZ's qsee apps. Keymaster and DRM stop working, which is the
- * point of the test: if the machine stops freezing, the monitor was being
- * killed by its clients rather than by anything the kernel asks it to do.
- */
 &qcom_seecom {
 	/delete-property/ qcom,qsee-reentrancy-support;
-	status = "disabled";
 };
 
 &pm8994_l17 {
