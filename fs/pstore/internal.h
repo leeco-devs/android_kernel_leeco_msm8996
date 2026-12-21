@@ -17,6 +17,7 @@ struct pstore_ftrace_record {
 #ifndef PSTORE_CPU_IN_IP
 	unsigned int cpu;
 #endif
+	unsigned int ts;
 };
 
 static inline void

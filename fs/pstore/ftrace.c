@@ -25,6 +25,7 @@
 #include <linux/err.h>
 #include <linux/cache.h>
 #include <linux/string.h>
+#include <linux/jiffies.h>
 #include <asm/barrier.h>
 #include "internal.h"
 
@@ -44,6 +45,7 @@ static void notrace pstore_ftrace_call(unsigned long ip,
 	rec.ip = ip;
 	rec.parent_ip = parent_ip;
 	pstore_ftrace_encode_cpu(&rec, raw_smp_processor_id());
+	rec.ts = (unsigned int)jiffies;
 	psinfo->write_buf(PSTORE_TYPE_FTRACE, 0, NULL, 0, (void *)&rec,
 			  0, sizeof(rec), psinfo);
 
