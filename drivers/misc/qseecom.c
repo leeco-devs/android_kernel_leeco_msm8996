@@ -460,11 +460,26 @@ static u32 qseecom_tz_probe(u32 smc_id)
 	return ret;
 }
 
+/*
+ * The watchdog can only report the two registers the in-flight marker records,
+ * so a wedged call leaves the rest of its descriptor invisible: which buffers
+ * the monitor was handed, and how long they were. Print the whole descriptor
+ * before the call so the last line before a wedge is the request that wedged,
+ * with every address it names. A call that is rejected costs one more line.
+ */
+static void qseecom_tz_dump_args(u32 smc_id, struct scm_desc *desc)
+{
+	pr_info("qseecom: smc %#x arginfo %#llx args %llx %llx %llx %llx %llx\n",
+		smc_id, desc->arginfo, desc->args[0], desc->args[1],
+		desc->args[2], desc->args[3], desc->args[4]);
+}
+
 static int __qseecom_scm_call2_locked(uint32_t smc_id, struct scm_desc *desc)
 {
 	int ret = 0;
 	int retry_count = 0;
 
+	qseecom_tz_dump_args(smc_id, desc);
 	qseecom_tz_probe(smc_id);
 	do {
 		ret = scm_call2_noretry(smc_id, desc);
