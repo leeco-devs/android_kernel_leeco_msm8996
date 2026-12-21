@@ -24,6 +24,7 @@
 #include <linux/debugfs.h>
 #include <linux/err.h>
 #include <linux/cache.h>
+#include <linux/string.h>
 #include <asm/barrier.h>
 #include "internal.h"
 
@@ -55,6 +56,49 @@ static struct ftrace_ops pstore_ftrace_ops __read_mostly = {
 
 static DEFINE_MUTEX(pstore_ftrace_lock);
 static bool pstore_ftrace_enabled;
+
+/*
+ * The ops carry no filter, so enabling them records every function call and
+ * the zone holds a few thousand records at most -- a fraction of a second on
+ * a booting system. pstore_ftrace_filter= names the functions to keep, comma
+ * separated, and also turns the recording on at registration so a hang before
+ * userspace can reach the debugfs knob still leaves a trace.
+ */
+static char pstore_ftrace_filter[256];
+
+static int __init pstore_ftrace_filter_setup(char *str)
+{
+	strlcpy(pstore_ftrace_filter, str, sizeof(pstore_ftrace_filter));
+	return 1;
+}
+__setup("pstore_ftrace_filter=", pstore_ftrace_filter_setup);
+
+static void pstore_ftrace_start(void)
+{
+	char *name, *next;
+	int ret;
+
+	for (name = pstore_ftrace_filter; name && *name; name = next) {
+		next = strchr(name, ',');
+		if (next)
+			*next++ = '\0';
+
+		ret = ftrace_set_filter(&pstore_ftrace_ops,
+					(unsigned char *)name,
+					strlen(name), 0);
+		if (ret)
+			pr_err("%s: cannot filter on '%s': %d\n",
+			       __func__, name, ret);
+	}
+
+	ret = register_ftrace_function(&pstore_ftrace_ops);
+	if (ret) {
+		pr_err("%s: unable to register ftrace ops: %d\n", __func__, ret);
+		return;
+	}
+
+	pstore_ftrace_enabled = true;
+}
 
 static ssize_t pstore_ftrace_knob_write(struct file *f, const char __user *buf,
 					size_t count, loff_t *ppos)
@@ -125,6 +169,9 @@ void pstore_register_ftrace(void)
 		pr_err("%s: unable to create record_ftrace file\n", __func__);
 		goto err_file;
 	}
+
+	if (pstore_ftrace_filter[0])
+		pstore_ftrace_start();
 
 	return;
 err_file:

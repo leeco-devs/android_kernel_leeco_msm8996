@@ -69,7 +69,13 @@
 		status = "ok";
 		record-size = <0x0 0x10000>;
 		console-size = <0x0 0x80000>;
-		ftrace-size = <0x0 0x10000>;
+		/*
+		 * 64 KiB held about 2700 twenty-four byte records, which a
+		 * filtered trace of the mount path fills in well under a
+		 * second. The region is 1 MiB and the other zones take
+		 * 0xA0000, so 256 KiB still fits with 64 KiB to spare.
+		 */
+		ftrace-size = <0x0 0x40000>;
 		pmsg-size = <0x0 0x20000>;
 		memory-region = <&ramoops_mem>;
 	};
