@@ -2269,7 +2269,17 @@ static int a5xx_microcode_load(struct adreno_device *adreno_dev)
 		desc.args[1] = 13;
 		desc.arginfo = SCM_ARGS(2);
 
-		ret = scm_call2_atomic(SCM_SIP_FNID(SCM_SVC_BOOT, 0xA), &desc);
+		/*
+		 * scm_call2(), not scm_call2_atomic(): this runs in process
+		 * context from a5xx_microcode_load() and it is immediately
+		 * followed by the zap shader's locked PAS_INIT_IMAGE, so the
+		 * atomic variant lets this CPU be inside the secure monitor at
+		 * the same time as another call. 3.18 and both msm8996 4.4
+		 * trees that boot this SoC use the locked call here; the
+		 * msm8998 base this tree came from is the only one that does
+		 * not.
+		 */
+		ret = scm_call2(SCM_SIP_FNID(SCM_SVC_BOOT, 0xA), &desc);
 		if (ret) {
 			pr_err("SCM resume call failed with error %d\n", ret);
 			return ret;
