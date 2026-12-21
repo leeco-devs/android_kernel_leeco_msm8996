@@ -200,6 +200,15 @@ static void allocate_buf_for_compression(void)
 	size_t size;
 	size_t cmpr;
 
+	/*
+	 * Leave the dump uncompressed. The compressed record comes back as
+	 * dmesg-ramoops-0.enc.z and the stream does not inflate: the first
+	 * 320 bytes decode and then it fails with "invalid distance too far
+	 * back", so the panic itself is past the damage. Uncompressed, the
+	 * zone holds kmsg_bytes (256 KiB) of the dump directly.
+	 */
+	return;
+
 	switch (psinfo->bufsize) {
 	/* buffer range for efivars */
 	case 1000 ... 2000:
