@@ -137,6 +137,7 @@ extern bool scm_is_secure_device(void);
  * this out of memory instead. Returns false when @cpu is not in a call.
  */
 extern bool scm_in_flight_get(int cpu, u64 *fn_id, u64 *elapsed_ms);
+extern bool scm_in_flight_args_get(int cpu, u64 *a1, u64 *a2, u64 *a3);
 
 #define SCM_HDCP_MAX_REG 5
 
@@ -246,6 +247,11 @@ static inline int scm_io_write(phys_addr_t address, u32 val)
 }
 
 static inline bool scm_is_secure_device(void)
+{
+	return false;
+}
+
+static inline bool scm_in_flight_args_get(int cpu, u64 *a1, u64 *a2, u64 *a3)
 {
 	return false;
 }

@@ -77,15 +77,21 @@ DEFINE_MUTEX(scm_lmh_lock);
 struct scm_in_flight {
 	ktime_t start;
 	u64 id;
+	u64 a1;
+	u64 a2;
+	u64 a3;
 };
 
 static DEFINE_PER_CPU(struct scm_in_flight, scm_in_flight);
 
-static inline void scm_in_flight_enter(u64 id)
+static inline void scm_in_flight_enter(u64 id, u64 a1, u64 a2, u64 a3)
 {
 	struct scm_in_flight *s = this_cpu_ptr(&scm_in_flight);
 
 	s->start = ktime_get();
+	s->a1 = a1;
+	s->a2 = a2;
+	s->a3 = a3;
 	/* Publish the timestamp before the id that makes the record valid. */
 	smp_wmb();
 	WRITE_ONCE(s->id, id);
@@ -111,6 +117,25 @@ bool scm_in_flight_get(int cpu, u64 *fn_id, u64 *elapsed_ms)
 	*elapsed_ms = ktime_ms_delta(ktime_get(), start);
 	return true;
 }
+
+/*
+ * The arguments say what the secure monitor was asked to do with which
+ * buffer, which is the part a wedged call cannot report for itself.
+ */
+bool scm_in_flight_args_get(int cpu, u64 *a1, u64 *a2, u64 *a3)
+{
+	struct scm_in_flight *s = per_cpu_ptr(&scm_in_flight, cpu);
+
+	if (!READ_ONCE(s->id))
+		return false;
+
+	smp_rmb();
+	*a1 = s->a1;
+	*a2 = s->a2;
+	*a3 = s->a3;
+	return true;
+}
+EXPORT_SYMBOL(scm_in_flight_args_get);
 EXPORT_SYMBOL(scm_in_flight_get);
 
 #define N_EXT_SCM_ARGS 7
@@ -293,7 +318,7 @@ static int smc(u32 cmd_addr)
 	 * interrupted call back as the command.
 	 */
 	timeout = ktime_add_ms(ktime_get(), SCM_INTERRUPTED_TIMEOUT_MS);
-	scm_in_flight_enter(cmd_addr);
+	scm_in_flight_enter(cmd_addr, 0, 0, 0);
 	do {
 		r0 = 1;
 		r1 = (uintptr_t)&context_id;
@@ -504,7 +529,7 @@ static int __scm_call_armv8_64(u64 x0, u64 x1, u64 x2, u64 x3, u64 x4, u64 x5,
 	ktime_t timeout;
 
 	timeout = ktime_add_ms(ktime_get(), SCM_INTERRUPTED_TIMEOUT_MS);
-	scm_in_flight_enter(x0);
+	scm_in_flight_enter(x0, x1, x2, x3);
 	do {
 		r0 = x0;
 		r1 = x1;
@@ -566,7 +591,7 @@ static int __scm_call_armv8_32(u32 w0, u32 w1, u32 w2, u32 w3, u32 w4, u32 w5,
 	ktime_t timeout;
 
 	timeout = ktime_add_ms(ktime_get(), SCM_INTERRUPTED_TIMEOUT_MS);
-	scm_in_flight_enter(w0);
+	scm_in_flight_enter(w0, w1, w2, w3);
 	do {
 		r0 = w0;
 		r1 = w1;
@@ -631,7 +656,7 @@ static int __scm_call_armv8_32(u32 w0, u32 w1, u32 w2, u32 w3, u32 w4, u32 w5,
 	ktime_t timeout;
 
 	timeout = ktime_add_ms(ktime_get(), SCM_INTERRUPTED_TIMEOUT_MS);
-	scm_in_flight_enter(w0);
+	scm_in_flight_enter(w0, w1, w2, w3);
 	do {
 		r0 = w0;
 		r1 = w1;
