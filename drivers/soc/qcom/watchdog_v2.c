@@ -360,6 +360,8 @@ static void keep_alive_response(void *info)
 	smp_mb();
 }
 
+static void dump_cpu_scm_calls(void);
+
 /*
  * If this function does not return, it implies one of the
  * other cpu's is not responsive.
@@ -369,6 +371,12 @@ static void ping_other_cpus(struct msm_watchdog_data *wdog_dd)
 	int cpu;
 	cpumask_clear(&wdog_dd->alive_mask);
 	smp_mb();
+	/*
+	 * The ping below blocks on the first CPU that never answers, so the
+	 * bark handler that used to do this dump is never reached. Read the
+	 * markers here instead, while printk still works.
+	 */
+	dump_cpu_scm_calls();
 	for_each_cpu(cpu, cpu_online_mask) {
 		if (!cpu_idle_pc_state[cpu] && !cpu_isolated(cpu)) {
 			/*
