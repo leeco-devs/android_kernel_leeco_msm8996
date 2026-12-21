@@ -440,11 +440,32 @@ static int get_qseecom_keymaster_status(char *str)
 }
 __setup("androidboot.keymaster=", get_qseecom_keymaster_status);
 
+/*
+ * Ask the secure monitor something it can always answer, so the log shows
+ * whether it is still talking. A call that never returns can be reported by
+ * the watchdog but never timed out, so the only way to tell "the monitor was
+ * already gone before this call" from "the monitor died inside this call" is to
+ * ask it something either side: the last probe that answers names the call the
+ * monitor died in.
+ */
+static u32 qseecom_tz_probe(u32 smc_id)
+{
+	struct scm_desc desc = {0};
+	int ret;
+
+	desc.arginfo = SCM_ARGS(1);
+	desc.args[0] = 0;
+	ret = scm_call2(SCM_SIP_FNID(SCM_SVC_INFO, 0x1), &desc);
+	pr_info("qseecom: tz probe after %#x: ret %d\n", smc_id, ret);
+	return ret;
+}
+
 static int __qseecom_scm_call2_locked(uint32_t smc_id, struct scm_desc *desc)
 {
 	int ret = 0;
 	int retry_count = 0;
 
+	qseecom_tz_probe(smc_id);
 	do {
 		ret = scm_call2_noretry(smc_id, desc);
 		if (ret == -EBUSY) {
@@ -456,8 +477,10 @@ static int __qseecom_scm_call2_locked(uint32_t smc_id, struct scm_desc *desc)
 			pr_warn("secure world has been busy for 1 second!\n");
 	} while (ret == -EBUSY &&
 			(retry_count++ < QSEECOM_SCM_EBUSY_MAX_RETRY));
+	qseecom_tz_probe(smc_id);
 	return ret;
 }
+
 
 static int qseecom_scm_call2(uint32_t svc_id, uint32_t tz_cmd_id,
 			const void *req_buf, void *resp_buf)
@@ -651,6 +674,8 @@ static int qseecom_scm_call2(uint32_t svc_id, uint32_t tz_cmd_id,
 				desc.args[1] = req_64bit->sb_ptr;
 				desc.args[2] = req_64bit->sb_len;
 			}
+			pr_info("qseecom: register_listener id %llu sb_ptr %#llx sb_len %llu\n",
+				desc.args[0], desc.args[1], desc.args[2]);
 			qseecom.smcinvoke_support = true;
 			smc_id = TZ_OS_REGISTER_LISTENER_SMCINVOKE_ID;
 			ret = __qseecom_scm_call2_locked(smc_id, &desc);
