@@ -62,7 +62,6 @@ CONFIG_PCI_MSM=y
 CONFIG_ENABLE_FP_SIMD_SETTINGS=y
 CONFIG_MSM_APP_SETTINGS=y
 CONFIG_SCHED_MC=y
-CONFIG_NR_CPUS=8
 CONFIG_PREEMPT=y
 CONFIG_HZ_100=y
 CONFIG_CMA=y
@@ -752,6 +751,15 @@ CONFIG_CGROUP_SCHEDTUNE=y
 
 # zram comp_algorithm lz4, selected by init.qcom.rc.
 CONFIG_CRYPTO_LZ4=y
+
+# Two config differences against the x2 4.4 port that boots this device, kept as
+# one change because both affect how CPUs come online: it runs NR_CPUS=4 where
+# this tree inherits 8, and it enables the runtime core-control governor where
+# this tree does not. Every unlocked secure-monitor entry in the kernel fires
+# from CPU bring-up, so these are the next suspects if the zap-call fix is not
+# the answer. Not built yet on purpose.
+CONFIG_NR_CPUS=4
+CONFIG_SCHED_CORE_CTL=y
 
 # ===== vendor/leeco/leeco_zl1.conf =====
 # LeEco zl1, merged after leeco_msm8996-common.conf.
