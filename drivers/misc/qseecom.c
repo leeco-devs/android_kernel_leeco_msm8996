@@ -472,6 +472,20 @@ static void qseecom_tz_dump_args(u32 smc_id, struct scm_desc *desc)
 	pr_info("qseecom: smc %#x arginfo %#llx args %llx %llx %llx %llx %llx\n",
 		smc_id, desc->arginfo, desc->args[0], desc->args[1],
 		desc->args[2], desc->args[3], desc->args[4]);
+	/*
+	 * The send-data call names a request buffer in qseecom_region, and the
+	 * same app and the same buffers have answered a shorter request, so
+	 * the payload is what differs. Print it before the call, while the
+	 * monitor cannot have touched it: the first bytes are the command the
+	 * app is being asked to run.
+	 */
+	if (smc_id == TZ_APP_QSAPP_SEND_DATA_ID && desc->args[1] &&
+	    desc->args[2]) {
+		const u8 *req = phys_to_virt(desc->args[1]);
+		u32 len = min_t(u32, desc->args[2], 32);
+
+		pr_info("qseecom: smc %#x req %*ph\n", smc_id, len, req);
+	}
 }
 
 static int __qseecom_scm_call2_locked(uint32_t smc_id, struct scm_desc *desc)
