@@ -530,7 +530,7 @@ static int msm_watchdog_remove(struct platform_device *pdev)
  */
 static void dump_cpu_scm_calls(void)
 {
-	u64 fn_id, elapsed_ms, a1, a2, a3;
+	u64 fn_id, elapsed_ms, a1, a2, a3, r0, r1;
 	bool any = false;
 	int cpu;
 
@@ -542,6 +542,10 @@ static void dump_cpu_scm_calls(void)
 		if (scm_in_flight_args_get(cpu, &a1, &a2, &a3))
 			printk(KERN_INFO "msm_watchdog: cpu%d scm args %llx %llx %llx\n",
 				cpu, a1, a2, a3);
+		if ((fn_id & ~0x40000000ULL) == 0x30000001 &&
+		    scm_in_flight_req_get(cpu, &r0, &r1))
+			printk(KERN_INFO "msm_watchdog: cpu%d scm req %016llx %016llx\n",
+				cpu, r0, r1);
 		any = true;
 	}
 	if (!any)

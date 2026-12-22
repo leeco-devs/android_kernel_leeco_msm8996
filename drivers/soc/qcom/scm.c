@@ -81,6 +81,8 @@ struct scm_in_flight {
 	u64 a1;
 	u64 a2;
 	u64 a3;
+	u64 req0;
+	u64 req1;
 };
 
 static DEFINE_PER_CPU(struct scm_in_flight, scm_in_flight);
@@ -96,6 +98,20 @@ static inline void scm_in_flight_enter(u64 id, u64 a1, u64 a2, u64 a3)
 	/* Publish the timestamp before the id that makes the record valid. */
 	smp_wmb();
 	WRITE_ONCE(s->id, id);
+}
+
+/*
+ * The first bytes of the buffer a call names, kept in the marker so the bark
+ * can print them. The console line that would carry them can be lost to ring
+ * corruption; the marker is read straight out of memory by the bark and has
+ * survived every record so far.
+ */
+static inline void scm_in_flight_set_req(u64 r0, u64 r1)
+{
+	struct scm_in_flight *s = this_cpu_ptr(&scm_in_flight);
+
+	s->req0 = r0;
+	s->req1 = r1;
 }
 
 static inline void scm_in_flight_exit(void)
@@ -138,6 +154,20 @@ bool scm_in_flight_args_get(int cpu, u64 *a1, u64 *a2, u64 *a3)
 }
 EXPORT_SYMBOL(scm_in_flight_args_get);
 EXPORT_SYMBOL(scm_in_flight_get);
+
+bool scm_in_flight_req_get(int cpu, u64 *r0, u64 *r1)
+{
+	struct scm_in_flight *s = per_cpu_ptr(&scm_in_flight, cpu);
+
+	if (!READ_ONCE(s->id))
+		return false;
+
+	smp_rmb();
+	*r0 = s->req0;
+	*r1 = s->req1;
+	return true;
+}
+EXPORT_SYMBOL(scm_in_flight_req_get);
 
 #define N_EXT_SCM_ARGS 7
 #define FIRST_EXT_ARG_IDX 3
@@ -530,6 +560,16 @@ static int __scm_call_armv8_64(u64 x0, u64 x1, u64 x2, u64 x3, u64 x4, u64 x5,
 	ktime_t timeout;
 
 	timeout = ktime_add_ms(ktime_get(), SCM_INTERRUPTED_TIMEOUT_MS);
+	/*
+	 * The keymaster send-data call names a request buffer in x3. Keep its
+	 * first 16 bytes in the marker before the id is published, so the bark
+	 * can name the command even if the console line is lost.
+	 */
+	if ((x0 & ~SMC64_MASK) == 0x30000001 && x3) {
+		const u64 *req = phys_to_virt(x3);
+
+		scm_in_flight_set_req(req[0], req[1]);
+	}
 	scm_in_flight_enter(x0, x1, x2, x3);
 	do {
 		r0 = x0;
