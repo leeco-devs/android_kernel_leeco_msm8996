@@ -138,6 +138,7 @@ extern bool scm_is_secure_device(void);
  */
 extern bool scm_in_flight_get(int cpu, u64 *fn_id, u64 *elapsed_ms);
 extern bool scm_in_flight_args_get(int cpu, u64 *a1, u64 *a2, u64 *a3);
+extern bool scm_in_flight_req_get(int cpu, u64 *r0, u64 *r1);
 
 #define SCM_HDCP_MAX_REG 5
 
