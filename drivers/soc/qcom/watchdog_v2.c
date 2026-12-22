@@ -32,8 +32,6 @@
 #include <soc/qcom/minidump.h>
 #include <soc/qcom/watchdog.h>
 
-extern void tz_log_dump(const char *why);
-
 #define MODULE_NAME "msm_watchdog"
 #define WDT0_ACCSCSSNBARK_INT 0
 #define TCSR_WDT_CFG	0x30
@@ -169,8 +167,11 @@ static int msm_watchdog_resume(struct device *dev)
 	return 0;
 }
 
-static void wdog_push_bite(struct msm_watchdog_data *wdog_dd)
+static int panic_wdog_handler(struct notifier_block *this,
+			      unsigned long event, void *ptr)
 {
+	struct msm_watchdog_data *wdog_dd = container_of(this,
+				struct msm_watchdog_data, panic_blk);
 	if (panic_timeout == 0) {
 		__raw_writel(0, wdog_dd->base + WDT0_EN);
 		mb();
@@ -181,14 +182,6 @@ static void wdog_push_bite(struct msm_watchdog_data *wdog_dd)
 				wdog_dd->base + WDT0_BITE_TIME);
 		__raw_writel(1, wdog_dd->base + WDT0_RST);
 	}
-}
-
-static int panic_wdog_handler(struct notifier_block *this,
-			      unsigned long event, void *ptr)
-{
-	struct msm_watchdog_data *wdog_dd = container_of(this,
-				struct msm_watchdog_data, panic_blk);
-	wdog_push_bite(wdog_dd);
 	return NOTIFY_DONE;
 }
 
@@ -615,13 +608,6 @@ static irqreturn_t wdog_bark_handler(int irq, void *dev_id)
 		dump_cpu_alive_mask(wdog_dd);
 	dump_cpu_scm_calls();
 	dump_cpu_tasks();
-	/*
-	 * The TZ log dump goes out through the console and takes seconds;
-	 * push the bite out first, as the panic notifier does, so it cannot
-	 * fire in the middle of the dump.
-	 */
-	wdog_push_bite(wdog_dd);
-	tz_log_dump("bark");
 	/*
 	 * Panic instead of biting. The bite resets the SoC from inside the
 	 * secure monitor, so nothing the handler printed reaches ramoops and
