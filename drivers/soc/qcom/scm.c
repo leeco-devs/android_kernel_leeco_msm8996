@@ -454,6 +454,8 @@ static int scm_call_common(u32 svc_id, u32 cmd_id, const void *cmd_buf,
 	scm_buf->buf_offset = offsetof(struct scm_command, buf);
 	scm_buf->resp_hdr_offset = scm_buf->buf_offset + cmd_len;
 	scm_buf->id = (svc_id << 10) | cmd_id;
+	pr_info("scm: legacy id %#x len %zu cpu%d\n",
+		scm_buf->id, cmd_len, raw_smp_processor_id());
 
 	if (cmd_buf)
 		memcpy(scm_get_command_buffer(scm_buf), cmd_buf, cmd_len);
@@ -866,6 +868,10 @@ static int __scm_call2(u32 fn_id, struct scm_desc *desc, bool retry)
 		return ret;
 
 	x0 = fn_id | scm_version_mask;
+	pr_info("scm: call %#llx arginfo %#llx args %llx %llx %llx %llx %llx cpu%d\n",
+		x0, desc->arginfo, desc->args[0], desc->args[1],
+		desc->args[2], desc->args[3], desc->args[4],
+		raw_smp_processor_id());
 	do {
 		mutex_lock(&scm_lock);
 
@@ -976,6 +982,10 @@ int scm_call2_atomic(u32 fn_id, struct scm_desc *desc)
 		return ret;
 
 	x0 = fn_id | BIT(SMC_ATOMIC_SYSCALL) | scm_version_mask;
+	pr_info("scm: call %#llx arginfo %#llx args %llx %llx %llx %llx %llx cpu%d\n",
+		x0, desc->arginfo, desc->args[0], desc->args[1],
+		desc->args[2], desc->args[3], desc->args[4],
+		raw_smp_processor_id());
 
 	if (scm_version == SCM_ARMV8_64)
 		ret = __scm_call_armv8_64(x0, desc->arginfo, desc->args[0],
@@ -1064,6 +1074,9 @@ s32 scm_call_atomic1(u32 svc, u32 cmd, u32 arg1)
 	register u32 r1 asm("r1") = (uintptr_t)&context_id;
 	register u32 r2 asm("r2") = arg1;
 
+	pr_info("scm: atomic %#x args %#x cpu%d\n",
+		SCM_ATOMIC(svc, cmd, 1), arg1, raw_smp_processor_id());
+
 	asm volatile(
 		__asmeq("%0", R0_STR)
 		__asmeq("%1", R0_STR)
@@ -1096,6 +1109,9 @@ s32 scm_call_atomic1_1(u32 svc, u32 cmd, u32 arg1, u32 *ret1)
 	register u32 r0 asm("r0") = SCM_ATOMIC(svc, cmd, 1);
 	register u32 r1 asm("r1") = (uintptr_t)&context_id;
 	register u32 r2 asm("r2") = arg1;
+
+	pr_info("scm: atomic %#x args %#x cpu%d\n",
+		SCM_ATOMIC(svc, cmd, 1), arg1, raw_smp_processor_id());
 
 	asm volatile(
 		__asmeq("%0", R0_STR)
@@ -1134,6 +1150,9 @@ s32 scm_call_atomic2(u32 svc, u32 cmd, u32 arg1, u32 arg2)
 	register u32 r2 asm("r2") = arg1;
 	register u32 r3 asm("r3") = arg2;
 
+	pr_info("scm: atomic %#x args %#x %#x cpu%d\n",
+		SCM_ATOMIC(svc, cmd, 2), arg1, arg2, raw_smp_processor_id());
+
 	asm volatile(
 		__asmeq("%0", R0_STR)
 		__asmeq("%1", R0_STR)
@@ -1170,6 +1189,10 @@ s32 scm_call_atomic3(u32 svc, u32 cmd, u32 arg1, u32 arg2, u32 arg3)
 	register u32 r3 asm("r3") = arg2;
 	register u32 r4 asm("r4") = arg3;
 
+	pr_info("scm: atomic %#x args %#x %#x %#x cpu%d\n",
+		SCM_ATOMIC(svc, cmd, 3), arg1, arg2, arg3,
+		raw_smp_processor_id());
+
 	asm volatile(
 		__asmeq("%0", R0_STR)
 		__asmeq("%1", R0_STR)
@@ -1198,6 +1221,10 @@ s32 scm_call_atomic4_3(u32 svc, u32 cmd, u32 arg1, u32 arg2,
 	register u32 r3 asm("r3") = arg2;
 	register u32 r4 asm("r4") = arg3;
 	register u32 r5 asm("r5") = arg4;
+
+	pr_info("scm: atomic %#x args %#x %#x %#x %#x cpu%d\n",
+		SCM_ATOMIC(svc, cmd, 4), arg1, arg2, arg3, arg4,
+		raw_smp_processor_id());
 
 	asm volatile(
 		__asmeq("%0", R0_STR)
@@ -1250,6 +1277,10 @@ s32 scm_call_atomic5_3(u32 svc, u32 cmd, u32 arg1, u32 arg2,
 	register u32 r4 asm("r4") = arg3;
 	register u32 r5 asm("r5") = arg4;
 	register u32 r6 asm("r6") = arg5;
+
+	pr_info("scm: atomic %#x args %#x %#x %#x %#x %#x cpu%d\n",
+		SCM_ATOMIC(svc, cmd, 5), arg1, arg2, arg3, arg4, arg5,
+		raw_smp_processor_id());
 
 	asm volatile(
 		__asmeq("%0", R0_STR)
