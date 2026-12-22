@@ -17,6 +17,7 @@
 #include <linux/msm_ion.h>
 #include <linux/kernel.h>
 #include <linux/module.h>
+#include <linux/notifier.h>
 #include <linux/platform_device.h>
 #include <linux/slab.h>
 #include <linux/string.h>
@@ -942,6 +943,82 @@ err1:
 	g_ion_clnt = NULL;
 }
 
+/*
+ * Bring-up: print the ring the monitor writes into the qsee log buffer it
+ * was given at 0x72000106, so a wedged boot records the monitor's last
+ * words. Called from the watchdog bark handler and from the panic notifier.
+ */
+static bool tz_log_dumped;
+
+void tz_log_dump(const char *why)
+{
+	uint32_t len = QSEE_LOG_BUF_SIZE - sizeof(struct tzdbg_log_pos_t);
+	uint32_t start, count, i;
+	u16 wrap, off;
+	char line[97];
+	int n = 0;
+
+	if (tz_log_dumped) {
+		pr_info("tz_log: %s: qsee log already dumped\n", why);
+		return;
+	}
+	tz_log_dumped = true;
+
+	if (!g_qsee_log) {
+		pr_info("tz_log: %s: no qsee log buffer\n", why);
+		return;
+	}
+
+	wrap = g_qsee_log->log_pos.wrap;
+	off = g_qsee_log->log_pos.offset;
+	pr_info("tz_log: %s: qsee log wrap=%u offset=0x%x\n", why, wrap, off);
+
+	if (off >= len)
+		off = len - 1;
+	if (wrap == 0) {
+		start = 0;
+		count = off;
+	} else {
+		start = (off + 1) % len;
+		count = len - 1;
+	}
+
+	for (i = 0; i < count; i++) {
+		u8 c = g_qsee_log->log_buf[(start + i) % len];
+
+		if (c == '\n') {
+			line[n] = '\0';
+			pr_info("tz_log: %s\n", line);
+			n = 0;
+			continue;
+		}
+		if (c < 0x20 || c > 0x7e)
+			c = '.';
+		line[n++] = c;
+		if (n == sizeof(line) - 1) {
+			line[n] = '\0';
+			pr_info("tz_log: %s\n", line);
+			n = 0;
+		}
+	}
+	if (n) {
+		line[n] = '\0';
+		pr_info("tz_log: %s\n", line);
+	}
+}
+EXPORT_SYMBOL(tz_log_dump);
+
+static int tz_log_panic(struct notifier_block *this, unsigned long event,
+			void *ptr)
+{
+	tz_log_dump("panic");
+	return NOTIFY_DONE;
+}
+
+static struct notifier_block tz_log_panic_blk = {
+	.notifier_call = tz_log_panic,
+};
+
 static int  tzdbgfs_init(struct platform_device *pdev)
 {
 	int rc = 0;
@@ -1159,6 +1236,9 @@ static int tz_log_probe(struct platform_device *pdev)
 
 	tzdbg_get_tz_version();
 
+	atomic_notifier_chain_register(&panic_notifier_list,
+				       &tz_log_panic_blk);
+
 	return 0;
 err:
 	kfree(tzdbg.diag_buf);
@@ -1168,6 +1248,8 @@ err:
 
 static int tz_log_remove(struct platform_device *pdev)
 {
+	atomic_notifier_chain_unregister(&panic_notifier_list,
+					 &tz_log_panic_blk);
 	kzfree(tzdbg.diag_buf);
 	if (tzdbg.hyp_diag_buf)
 		kzfree(tzdbg.hyp_diag_buf);
