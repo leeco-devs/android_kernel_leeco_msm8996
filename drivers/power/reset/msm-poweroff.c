@@ -404,6 +404,17 @@ static void do_msm_restart(enum reboot_mode reboot_mode, const char *cmd)
 		panic("reboot-pstore-dump");
 	}
 
+	/*
+	 * A panic restarts with no command, so the bootloader boots the normal
+	 * boot again and the next boot overwrites the ramoops record before
+	 * anything can read it. Send a panicked restart to recovery instead:
+	 * recovery is where the record is harvested and where adb is already
+	 * up, so the boot that wedged leaves its evidence behind without
+	 * anyone having to catch the phone mid-loop.
+	 */
+	if (in_panic && (!cmd || !cmd[0]))
+		cmd = "recovery";
+
 	msm_restart_prepare(cmd);
 
 #ifdef CONFIG_QCOM_DLOAD_MODE
