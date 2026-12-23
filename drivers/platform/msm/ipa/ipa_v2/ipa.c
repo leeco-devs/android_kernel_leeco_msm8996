@@ -3439,6 +3439,17 @@ void _ipa_enable_clks_v2_0(void)
 
 	if (smmu_clk)
 		clk_prepare_enable(smmu_clk);
+	/*
+	 * Called far more often than a clock enable should be: name the caller
+	 * once, on the fiftieth enable, so the record shows who is cycling IPA
+	 * power while the uC is not loaded.
+	 */
+	{
+		static atomic_t clk_enable_calls = ATOMIC_INIT(0);
+
+		if (atomic_inc_return(&clk_enable_calls) == 50)
+			dump_stack();
+	}
 	/* Enable the BAM IRQ. */
 	ipa_sps_irq_control_all(true);
 	ipa_suspend_apps_pipes(false);
