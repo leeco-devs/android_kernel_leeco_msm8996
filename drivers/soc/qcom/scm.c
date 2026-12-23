@@ -18,13 +18,9 @@
 #include <linux/err.h>
 #include <linux/init.h>
 #include <linux/delay.h>
-#include <linux/ktime.h>
-#include <linux/percpu.h>
-#include <linux/kthread.h>
 
 #include <asm/cacheflush.h>
 #include <asm/compiler.h>
-#include <asm/processor.h>
 
 #include <soc/qcom/scm.h>
 
@@ -51,123 +47,6 @@ DEFINE_MUTEX(scm_lmh_lock);
 
 #define SCM_EBUSY_WAIT_MS 30
 #define SCM_EBUSY_MAX_RETRY 67
-
-/* Upper bound on the wait for the secure world to mark a response complete */
-#define SCM_COMPLETE_TIMEOUT_MS 2000
-
-/*
- * Upper bound on retrying a call the secure world left interrupted. It only
- * has to outlast a transient interruption, like the completion budget above
- * and the roughly two seconds the busy path tolerates (SCM_EBUSY_WAIT_MS
- * times SCM_EBUSY_MAX_RETRY); failing a call that would have gone through
- * costs more than waiting it out.
- */
-#define SCM_INTERRUPTED_TIMEOUT_MS 2000
-
-/*
- * The call a CPU is inside, for the watchdog bark to read. A CPU that never
- * returns from the secure monitor cannot report anything itself, so the
- * record is written before the SMC and cleared after it; a wedged CPU keeps
- * its record set and the bark names the call instead of dumping a task that
- * is merely parked on the stack.
- *
- * The id is the function id handed to the monitor on the armv8 paths, and
- * the command buffer address on the legacy scm_call() path, which is not
- * used once is_scm_armv8() is true.
- */
-struct scm_in_flight {
-	ktime_t start;
-	u64 id;
-	u64 a1;
-	u64 a2;
-	u64 a3;
-	u64 req0;
-	u64 req1;
-};
-
-static DEFINE_PER_CPU(struct scm_in_flight, scm_in_flight);
-
-static inline void scm_in_flight_enter(u64 id, u64 a1, u64 a2, u64 a3)
-{
-	struct scm_in_flight *s = this_cpu_ptr(&scm_in_flight);
-
-	s->start = ktime_get();
-	s->a1 = a1;
-	s->a2 = a2;
-	s->a3 = a3;
-	/* Publish the timestamp before the id that makes the record valid. */
-	smp_wmb();
-	WRITE_ONCE(s->id, id);
-}
-
-/*
- * The first bytes of the buffer a call names, kept in the marker so the bark
- * can print them. The console line that would carry them can be lost to ring
- * corruption; the marker is read straight out of memory by the bark and has
- * survived every record so far.
- */
-static inline void scm_in_flight_set_req(u64 r0, u64 r1)
-{
-	struct scm_in_flight *s = this_cpu_ptr(&scm_in_flight);
-
-	s->req0 = r0;
-	s->req1 = r1;
-}
-
-static inline void scm_in_flight_exit(void)
-{
-	WRITE_ONCE(this_cpu_ptr(&scm_in_flight)->id, 0);
-}
-
-bool scm_in_flight_get(int cpu, u64 *fn_id, u64 *elapsed_ms)
-{
-	struct scm_in_flight *s = per_cpu_ptr(&scm_in_flight, cpu);
-	u64 id = READ_ONCE(s->id);
-	ktime_t start;
-
-	if (!id)
-		return false;
-
-	smp_rmb();
-	start = s->start;
-	*fn_id = id;
-	*elapsed_ms = ktime_ms_delta(ktime_get(), start);
-	return true;
-}
-
-/*
- * The arguments say what the secure monitor was asked to do with which
- * buffer, which is the part a wedged call cannot report for itself.
- */
-bool scm_in_flight_args_get(int cpu, u64 *a1, u64 *a2, u64 *a3)
-{
-	struct scm_in_flight *s = per_cpu_ptr(&scm_in_flight, cpu);
-
-	if (!READ_ONCE(s->id))
-		return false;
-
-	smp_rmb();
-	*a1 = s->a1;
-	*a2 = s->a2;
-	*a3 = s->a3;
-	return true;
-}
-EXPORT_SYMBOL(scm_in_flight_args_get);
-EXPORT_SYMBOL(scm_in_flight_get);
-
-bool scm_in_flight_req_get(int cpu, u64 *r0, u64 *r1)
-{
-	struct scm_in_flight *s = per_cpu_ptr(&scm_in_flight, cpu);
-
-	if (!READ_ONCE(s->id))
-		return false;
-
-	smp_rmb();
-	*r0 = s->req0;
-	*r1 = s->req1;
-	return true;
-}
-EXPORT_SYMBOL(scm_in_flight_req_get);
 
 #define N_EXT_SCM_ARGS 7
 #define FIRST_EXT_ARG_IDX 3
@@ -308,56 +187,17 @@ static int scm_remap_error(int err)
 	case SCM_EBUSY:
 	case SCM_V2_EBUSY:
 		return -EBUSY;
-	case -ETIMEDOUT:
-		return -ETIMEDOUT;
 	}
 	return -EINVAL;
 }
 
-/*
- * SCM_INTERRUPTED means the monitor would not take the call because it is busy
- * with something else. Re-issuing it does not work: on the x2 the monitor
- * answered SCM_INTERRUPTED once at the qseecom send-data call and never
- * returned from the re-issue, whether the retry came 100 us or 1 ms later --
- * cpu1 sat inside the SMC until the watchdog barked. The monitor is clearly
- * still alive (probes on either side of the interrupt return), it just will not
- * take this call while it is occupied.
- *
- * So do not re-issue. Report the interruption to the caller after the single
- * attempt; one that can do without the call loses only that call, and one that
- * cannot is free to try again once the monitor has finished whatever it is
- * doing.
- */
-static bool scm_retry_interrupted(u32 r0, ktime_t timeout, u64 id)
-{
-	if (r0 != SCM_INTERRUPTED)
-		return false;
-
-	pr_warn("scm: call %#llx interrupted on cpu%d, not re-issuing\n",
-		id, raw_smp_processor_id());
-	return false;
-}
-
-static int smc(u32 cmd_addr)
+static u32 smc(u32 cmd_addr)
 {
 	int context_id;
-	ktime_t timeout;
-	register u32 r0 asm("r0");
-	register u32 r1 asm("r1");
-	register u32 r2 asm("r2");
-
-	/*
-	 * The monitor returns its status in r0 and is free to clobber the
-	 * argument registers, so a retry has to reload the original
-	 * arguments; keeping the registers would send the status of the
-	 * interrupted call back as the command.
-	 */
-	timeout = ktime_add_ms(ktime_get(), SCM_INTERRUPTED_TIMEOUT_MS);
-	scm_in_flight_enter(cmd_addr, 0, 0, 0);
+	register u32 r0 asm(R0_STR) = 1;
+	register u32 r1 asm(R1_STR) = (uintptr_t)&context_id;
+	register u32 r2 asm(R2_STR) = cmd_addr;
 	do {
-		r0 = 1;
-		r1 = (uintptr_t)&context_id;
-		r2 = cmd_addr;
 		asm volatile(
 			__asmeq("%0", R0_STR)
 			__asmeq("%1", R0_STR)
@@ -369,11 +209,8 @@ static int smc(u32 cmd_addr)
 			"smc	#0\n"
 			: "=r" (r0)
 			: "r" (r0), "r" (r1), "r" (r2)
-			: "r3");
-	} while (scm_retry_interrupted(r0, timeout, cmd_addr));
-	scm_in_flight_exit();
-	if (r0 == SCM_INTERRUPTED)
-		return -ETIMEDOUT;
+			: R3_STR);
+	} while (r0 == SCM_INTERRUPTED);
 
 	return r0;
 }
@@ -452,7 +289,6 @@ static int scm_call_common(u32 svc_id, u32 cmd_id, const void *cmd_buf,
 	int ret;
 	struct scm_response *rsp;
 	unsigned long start, end;
-	ktime_t timeout;
 
 	scm_buf->len = scm_buf_length;
 	scm_buf->buf_offset = offsetof(struct scm_command, buf);
@@ -473,17 +309,9 @@ static int scm_call_common(u32 svc_id, u32 cmd_id, const void *cmd_buf,
 	rsp = scm_command_to_response(scm_buf);
 	start = (unsigned long)rsp;
 
-	timeout = ktime_add_ms(ktime_get(), SCM_COMPLETE_TIMEOUT_MS);
-	for (;;) {
+	do {
 		scm_inv_range(start, start + sizeof(*rsp));
-		if (rsp->is_complete)
-			break;
-		if (ktime_after(ktime_get(), timeout)) {
-			pr_err("scm: call 0x%x never completed\n", scm_buf->id);
-			return -ETIMEDOUT;
-		}
-		cpu_relax();
-	}
+	} while (!rsp->is_complete);
 
 	end = (unsigned long)scm_get_response_buffer(rsp) + resp_len;
 	scm_inv_range(start, end);
@@ -556,35 +384,15 @@ int scm_call_noalloc(u32 svc_id, u32 cmd_id, const void *cmd_buf,
 static int __scm_call_armv8_64(u64 x0, u64 x1, u64 x2, u64 x3, u64 x4, u64 x5,
 				u64 *ret1, u64 *ret2, u64 *ret3)
 {
-	register u64 r0 asm("r0");
-	register u64 r1 asm("r1");
-	register u64 r2 asm("r2");
-	register u64 r3 asm("r3");
-	register u64 r4 asm("r4");
-	register u64 r5 asm("r5");
-	register u64 r6 asm("r6");
-	ktime_t timeout;
+	register u64 r0 asm("x0") = x0;
+	register u64 r1 asm("x1") = x1;
+	register u64 r2 asm("x2") = x2;
+	register u64 r3 asm("x3") = x3;
+	register u64 r4 asm("x4") = x4;
+	register u64 r5 asm("x5") = x5;
+	register u64 r6 asm("x6") = 0;
 
-	timeout = ktime_add_ms(ktime_get(), SCM_INTERRUPTED_TIMEOUT_MS);
-	/*
-	 * The keymaster send-data call names a request buffer in x3. Keep its
-	 * first 16 bytes in the marker before the id is published, so the bark
-	 * can name the command even if the console line is lost.
-	 */
-	if ((x0 & ~SMC64_MASK) == 0x30000001 && x3) {
-		const u64 *req = phys_to_virt(x3);
-
-		scm_in_flight_set_req(req[0], req[1]);
-	}
-	scm_in_flight_enter(x0, x1, x2, x3);
 	do {
-		r0 = x0;
-		r1 = x1;
-		r2 = x2;
-		r3 = x3;
-		r4 = x4;
-		r5 = x5;
-		r6 = 0;
 		asm volatile(
 			__asmeq("%0", R0_STR)
 			__asmeq("%1", R1_STR)
@@ -610,10 +418,7 @@ static int __scm_call_armv8_64(u64 x0, u64 x1, u64 x2, u64 x3, u64 x4, u64 x5,
 			  "r" (r5), "r" (r6)
 			: "x7", "x8", "x9", "x10", "x11", "x12", "x13",
 			  "x14", "x15", "x16", "x17");
-	} while (scm_retry_interrupted(r0, timeout, x0));
-	scm_in_flight_exit();
-	if (r0 == SCM_INTERRUPTED)
-		return -ETIMEDOUT;
+	} while (r0 == SCM_INTERRUPTED);
 
 	if (ret1)
 		*ret1 = r1;
@@ -628,25 +433,15 @@ static int __scm_call_armv8_64(u64 x0, u64 x1, u64 x2, u64 x3, u64 x4, u64 x5,
 static int __scm_call_armv8_32(u32 w0, u32 w1, u32 w2, u32 w3, u32 w4, u32 w5,
 				u64 *ret1, u64 *ret2, u64 *ret3)
 {
-	register u32 r0 asm("r0");
-	register u32 r1 asm("r1");
-	register u32 r2 asm("r2");
-	register u32 r3 asm("r3");
-	register u32 r4 asm("r4");
-	register u32 r5 asm("r5");
-	register u32 r6 asm("r6");
-	ktime_t timeout;
+	register u32 r0 asm("w0") = w0;
+	register u32 r1 asm("w1") = w1;
+	register u32 r2 asm("w2") = w2;
+	register u32 r3 asm("w3") = w3;
+	register u32 r4 asm("w4") = w4;
+	register u32 r5 asm("w5") = w5;
+	register u32 r6 asm("w6") = 0;
 
-	timeout = ktime_add_ms(ktime_get(), SCM_INTERRUPTED_TIMEOUT_MS);
-	scm_in_flight_enter(w0, w1, w2, w3);
 	do {
-		r0 = w0;
-		r1 = w1;
-		r2 = w2;
-		r3 = w3;
-		r4 = w4;
-		r5 = w5;
-		r6 = 0;
 		asm volatile(
 			__asmeq("%0", R0_STR)
 			__asmeq("%1", R1_STR)
@@ -673,10 +468,7 @@ static int __scm_call_armv8_32(u32 w0, u32 w1, u32 w2, u32 w3, u32 w4, u32 w5,
 			: "x7", "x8", "x9", "x10", "x11", "x12", "x13",
 			"x14", "x15", "x16", "x17");
 
-	} while (scm_retry_interrupted(r0, timeout, w0));
-	scm_in_flight_exit();
-	if (r0 == SCM_INTERRUPTED)
-		return -ETIMEDOUT;
+	} while (r0 == SCM_INTERRUPTED);
 
 	if (ret1)
 		*ret1 = r1;
@@ -693,25 +485,15 @@ static int __scm_call_armv8_32(u32 w0, u32 w1, u32 w2, u32 w3, u32 w4, u32 w5,
 static int __scm_call_armv8_32(u32 w0, u32 w1, u32 w2, u32 w3, u32 w4, u32 w5,
 				u64 *ret1, u64 *ret2, u64 *ret3)
 {
-	register u32 r0 asm("r0");
-	register u32 r1 asm("r1");
-	register u32 r2 asm("r2");
-	register u32 r3 asm("r3");
-	register u32 r4 asm("r4");
-	register u32 r5 asm("r5");
-	register u32 r6 asm("r6");
-	ktime_t timeout;
+	register u32 r0 asm("r0") = w0;
+	register u32 r1 asm("r1") = w1;
+	register u32 r2 asm("r2") = w2;
+	register u32 r3 asm("r3") = w3;
+	register u32 r4 asm("r4") = w4;
+	register u32 r5 asm("r5") = w5;
+	register u32 r6 asm("r6") = 0;
 
-	timeout = ktime_add_ms(ktime_get(), SCM_INTERRUPTED_TIMEOUT_MS);
-	scm_in_flight_enter(w0, w1, w2, w3);
 	do {
-		r0 = w0;
-		r1 = w1;
-		r2 = w2;
-		r3 = w3;
-		r4 = w4;
-		r5 = w5;
-		r6 = 0;
 		asm volatile(
 			__asmeq("%0", R0_STR)
 			__asmeq("%1", R1_STR)
@@ -736,10 +518,7 @@ static int __scm_call_armv8_32(u32 w0, u32 w1, u32 w2, u32 w3, u32 w4, u32 w5,
 			: "r" (r0), "r" (r1), "r" (r2), "r" (r3), "r" (r4),
 			 "r" (r5), "r" (r6));
 
-	} while (scm_retry_interrupted(r0, timeout, w0));
-	scm_in_flight_exit();
-	if (r0 == SCM_INTERRUPTED)
-		return -ETIMEDOUT;
+	} while (r0 == SCM_INTERRUPTED);
 
 	if (ret1)
 		*ret1 = r1;
@@ -1074,12 +853,9 @@ EXPORT_SYMBOL(scm_call);
 s32 scm_call_atomic1(u32 svc, u32 cmd, u32 arg1)
 {
 	int context_id;
-	register u32 r0 asm("r0") = SCM_ATOMIC(svc, cmd, 1);
-	register u32 r1 asm("r1") = (uintptr_t)&context_id;
-	register u32 r2 asm("r2") = arg1;
-
-	pr_info("scm: atomic %#x args %#x cpu%d\n",
-		SCM_ATOMIC(svc, cmd, 1), arg1, raw_smp_processor_id());
+	register u32 r0 asm(R0_STR) = SCM_ATOMIC(svc, cmd, 1);
+	register u32 r1 asm(R1_STR) = (uintptr_t)&context_id;
+	register u32 r2 asm(R2_STR) = arg1;
 
 	asm volatile(
 		__asmeq("%0", R0_STR)
@@ -1092,7 +868,7 @@ s32 scm_call_atomic1(u32 svc, u32 cmd, u32 arg1)
 		"smc	#0\n"
 		: "=r" (r0)
 		: "r" (r0), "r" (r1), "r" (r2)
-		: "r3");
+		: R3_STR);
 	return r0;
 }
 EXPORT_SYMBOL(scm_call_atomic1);
@@ -1110,12 +886,9 @@ EXPORT_SYMBOL(scm_call_atomic1);
 s32 scm_call_atomic1_1(u32 svc, u32 cmd, u32 arg1, u32 *ret1)
 {
 	int context_id;
-	register u32 r0 asm("r0") = SCM_ATOMIC(svc, cmd, 1);
-	register u32 r1 asm("r1") = (uintptr_t)&context_id;
-	register u32 r2 asm("r2") = arg1;
-
-	pr_info("scm: atomic %#x args %#x cpu%d\n",
-		SCM_ATOMIC(svc, cmd, 1), arg1, raw_smp_processor_id());
+	register u32 r0 asm(R0_STR) = SCM_ATOMIC(svc, cmd, 1);
+	register u32 r1 asm(R1_STR) = (uintptr_t)&context_id;
+	register u32 r2 asm(R2_STR) = arg1;
 
 	asm volatile(
 		__asmeq("%0", R0_STR)
@@ -1129,7 +902,7 @@ s32 scm_call_atomic1_1(u32 svc, u32 cmd, u32 arg1, u32 *ret1)
 		"smc	#0\n"
 		: "=r" (r0), "=r" (r1)
 		: "r" (r0), "r" (r1), "r" (r2)
-		: "r3");
+		: R3_STR);
 	if (ret1)
 		*ret1 = r1;
 	return r0;
@@ -1149,13 +922,10 @@ EXPORT_SYMBOL(scm_call_atomic1_1);
 s32 scm_call_atomic2(u32 svc, u32 cmd, u32 arg1, u32 arg2)
 {
 	int context_id;
-	register u32 r0 asm("r0") = SCM_ATOMIC(svc, cmd, 2);
-	register u32 r1 asm("r1") = (uintptr_t)&context_id;
-	register u32 r2 asm("r2") = arg1;
-	register u32 r3 asm("r3") = arg2;
-
-	pr_info("scm: atomic %#x args %#x %#x cpu%d\n",
-		SCM_ATOMIC(svc, cmd, 2), arg1, arg2, raw_smp_processor_id());
+	register u32 r0 asm(R0_STR) = SCM_ATOMIC(svc, cmd, 2);
+	register u32 r1 asm(R1_STR) = (uintptr_t)&context_id;
+	register u32 r2 asm(R2_STR) = arg1;
+	register u32 r3 asm(R3_STR) = arg2;
 
 	asm volatile(
 		__asmeq("%0", R0_STR)
@@ -1187,15 +957,11 @@ EXPORT_SYMBOL(scm_call_atomic2);
 s32 scm_call_atomic3(u32 svc, u32 cmd, u32 arg1, u32 arg2, u32 arg3)
 {
 	int context_id;
-	register u32 r0 asm("r0") = SCM_ATOMIC(svc, cmd, 3);
-	register u32 r1 asm("r1") = (uintptr_t)&context_id;
-	register u32 r2 asm("r2") = arg1;
-	register u32 r3 asm("r3") = arg2;
-	register u32 r4 asm("r4") = arg3;
-
-	pr_info("scm: atomic %#x args %#x %#x %#x cpu%d\n",
-		SCM_ATOMIC(svc, cmd, 3), arg1, arg2, arg3,
-		raw_smp_processor_id());
+	register u32 r0 asm(R0_STR) = SCM_ATOMIC(svc, cmd, 3);
+	register u32 r1 asm(R1_STR) = (uintptr_t)&context_id;
+	register u32 r2 asm(R2_STR) = arg1;
+	register u32 r3 asm(R3_STR) = arg2;
+	register u32 r4 asm(R4_STR) = arg3;
 
 	asm volatile(
 		__asmeq("%0", R0_STR)
@@ -1219,16 +985,12 @@ s32 scm_call_atomic4_3(u32 svc, u32 cmd, u32 arg1, u32 arg2,
 {
 	int ret;
 	int context_id;
-	register u32 r0 asm("r0") = SCM_ATOMIC(svc, cmd, 4);
-	register u32 r1 asm("r1") = (uintptr_t)&context_id;
-	register u32 r2 asm("r2") = arg1;
-	register u32 r3 asm("r3") = arg2;
-	register u32 r4 asm("r4") = arg3;
-	register u32 r5 asm("r5") = arg4;
-
-	pr_info("scm: atomic %#x args %#x %#x %#x %#x cpu%d\n",
-		SCM_ATOMIC(svc, cmd, 4), arg1, arg2, arg3, arg4,
-		raw_smp_processor_id());
+	register u32 r0 asm(R0_STR) = SCM_ATOMIC(svc, cmd, 4);
+	register u32 r1 asm(R1_STR) = (uintptr_t)&context_id;
+	register u32 r2 asm(R2_STR) = arg1;
+	register u32 r3 asm(R3_STR) = arg2;
+	register u32 r4 asm(R4_STR) = arg3;
+	register u32 r5 asm(R5_STR) = arg4;
 
 	asm volatile(
 		__asmeq("%0", R0_STR)
@@ -1274,17 +1036,13 @@ s32 scm_call_atomic5_3(u32 svc, u32 cmd, u32 arg1, u32 arg2,
 {
 	int ret;
 	int context_id;
-	register u32 r0 asm("r0") = SCM_ATOMIC(svc, cmd, 5);
-	register u32 r1 asm("r1") = (uintptr_t)&context_id;
-	register u32 r2 asm("r2") = arg1;
-	register u32 r3 asm("r3") = arg2;
-	register u32 r4 asm("r4") = arg3;
-	register u32 r5 asm("r5") = arg4;
-	register u32 r6 asm("r6") = arg5;
-
-	pr_info("scm: atomic %#x args %#x %#x %#x %#x %#x cpu%d\n",
-		SCM_ATOMIC(svc, cmd, 5), arg1, arg2, arg3, arg4, arg5,
-		raw_smp_processor_id());
+	register u32 r0 asm(R0_STR) = SCM_ATOMIC(svc, cmd, 5);
+	register u32 r1 asm(R1_STR) = (uintptr_t)&context_id;
+	register u32 r2 asm(R2_STR) = arg1;
+	register u32 r3 asm(R3_STR) = arg2;
+	register u32 r4 asm(R4_STR) = arg3;
+	register u32 r5 asm(R5_STR) = arg4;
+	register u32 r6 asm(R6_STR) = arg5;
 
 	asm volatile(
 		__asmeq("%0", R0_STR)
@@ -1317,20 +1075,18 @@ EXPORT_SYMBOL(scm_call_atomic5_3);
 u32 scm_get_version(void)
 {
 	int context_id;
-	ktime_t timeout;
 	static u32 version = -1;
-	register u32 r0 asm("r0");
-	register u32 r1 asm("r1");
+	register u32 r0 asm(R0_STR);
+	register u32 r1 asm(R1_STR);
 
 	if (version != -1)
 		return version;
 
 	mutex_lock(&scm_lock);
 
-	timeout = ktime_add_ms(ktime_get(), SCM_INTERRUPTED_TIMEOUT_MS);
+	r0 = 0x1 << 8;
+	r1 = (uintptr_t)&context_id;
 	do {
-		r0 = 0x1 << 8;
-		r1 = (uintptr_t)&context_id;
 		asm volatile(
 			__asmeq("%0", R0_STR)
 			__asmeq("%1", R1_STR)
@@ -1342,12 +1098,8 @@ u32 scm_get_version(void)
 			"smc	#0\n"
 			: "=r" (r0), "=r" (r1)
 			: "r" (r0), "r" (r1)
-			: "r2", "r3");
-	} while (scm_retry_interrupted(r0, timeout, 0x600001));
-	if (r0 == SCM_INTERRUPTED) {
-		mutex_unlock(&scm_lock);
-		return version;
-	}
+			: R2_STR, R3_STR);
+	} while (r0 == SCM_INTERRUPTED);
 
 	version = r1;
 	mutex_unlock(&scm_lock);
@@ -1521,32 +1273,25 @@ bool scm_is_secure_device(void)
 EXPORT_SYMBOL(scm_is_secure_device);
 
 /*
- * A heartbeat independent of the secure monitor. The watchdog can only say
- * which CPU was inside an SMC call when petting stopped; it cannot say whether
- * the monitor stopped answering or the whole machine stopped running. This
- * prints from an ordinary kthread instead, so a record that keeps printing
- * while a CPU sits in an SMC proves the monitor is the thing that is gone,
- * and a record that stops printing proves the machine froze underneath it.
+ * The port's scm.c has no in-flight marker. Keep the accessors so the watchdog
+ * still links and simply reports "not in a call": this build exists to test
+ * whether anything else in our scm.c is the difference, and a marker that
+ * answers "unknown" keeps everything else identical.
  */
-static int scm_heartbeat_fn(void *unused)
+bool scm_in_flight_get(int cpu, u64 *fn_id, u64 *elapsed_ms)
 {
-	u64 ms;
-
-	for (ms = 0; ms < 30000; ms += 500) {
-		pr_info("scm_hb: %llu ms cpu%d\n", ms, raw_smp_processor_id());
-		msleep(500);
-	}
-	pr_info("scm_hb: done\n");
-	return 0;
+	return false;
 }
+EXPORT_SYMBOL(scm_in_flight_get);
 
-static int __init scm_heartbeat_init(void)
+bool scm_in_flight_args_get(int cpu, u64 *a1, u64 *a2, u64 *a3)
 {
-	struct task_struct *t;
-
-	t = kthread_run(scm_heartbeat_fn, NULL, "scm_hb");
-	if (IS_ERR(t))
-		return PTR_ERR(t);
-	return 0;
+	return false;
 }
-late_initcall(scm_heartbeat_init);
+EXPORT_SYMBOL(scm_in_flight_args_get);
+
+bool scm_in_flight_req_get(int cpu, u64 *r0, u64 *r1)
+{
+	return false;
+}
+EXPORT_SYMBOL(scm_in_flight_req_get);
