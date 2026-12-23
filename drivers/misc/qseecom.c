@@ -440,33 +440,6 @@ static int get_qseecom_keymaster_status(char *str)
 }
 __setup("androidboot.keymaster=", get_qseecom_keymaster_status);
 
-/*
- * Ask the secure monitor something it can always answer, so the log shows
- * whether it is still talking. A call that never returns can be reported by
- * the watchdog but never timed out, so the only way to tell "the monitor was
- * already gone before this call" from "the monitor died inside this call" is to
- * ask it something either side: the last probe that answers names the call the
- * monitor died in.
- */
-static u32 qseecom_tz_probe(u32 smc_id)
-{
-	struct scm_desc desc = {0};
-	int ret;
-
-	desc.arginfo = SCM_ARGS(1);
-	desc.args[0] = 0;
-	ret = scm_call2(SCM_SIP_FNID(SCM_SVC_INFO, 0x1), &desc);
-	pr_info("qseecom: tz probe after %#x: ret %d\n", smc_id, ret);
-	return ret;
-}
-
-/*
- * The watchdog can only report the two registers the in-flight marker records,
- * so a wedged call leaves the rest of its descriptor invisible: which buffers
- * the monitor was handed, and how long they were. Print the whole descriptor
- * before the call so the last line before a wedge is the request that wedged,
- * with every address it names. A call that is rejected costs one more line.
- */
 static void qseecom_tz_dump_args(u32 smc_id, struct scm_desc *desc)
 {
 	pr_info("qseecom: smc %#x arginfo %#llx args %llx %llx %llx %llx %llx\n",
@@ -494,7 +467,6 @@ static int __qseecom_scm_call2_locked(uint32_t smc_id, struct scm_desc *desc)
 	int retry_count = 0;
 
 	qseecom_tz_dump_args(smc_id, desc);
-	qseecom_tz_probe(smc_id);
 	do {
 		ret = scm_call2_noretry(smc_id, desc);
 		if (ret == -EBUSY) {
@@ -506,7 +478,6 @@ static int __qseecom_scm_call2_locked(uint32_t smc_id, struct scm_desc *desc)
 			pr_warn("secure world has been busy for 1 second!\n");
 	} while (ret == -EBUSY &&
 			(retry_count++ < QSEECOM_SCM_EBUSY_MAX_RETRY));
-	qseecom_tz_probe(smc_id);
 	return ret;
 }
 
