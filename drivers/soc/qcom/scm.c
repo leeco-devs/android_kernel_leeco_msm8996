@@ -315,22 +315,26 @@ static int scm_remap_error(int err)
 }
 
 /*
- * SCM_INTERRUPTED asks for the call to be retried, which only helps if the
- * secure world can be interrupted and make progress in the meantime. A caller
- * that runs with interrupts disabled has nothing to offer it and would spin
- * here forever, so stop retrying after a bounded wall-clock wait; the leftover
- * interrupt status is then reported as a timeout.
+ * SCM_INTERRUPTED means the monitor would not take the call because it is busy
+ * with something else. Re-issuing it does not work: on the x2 the monitor
+ * answered SCM_INTERRUPTED once at the qseecom send-data call and never
+ * returned from the re-issue, whether the retry came 100 us or 1 ms later --
+ * cpu1 sat inside the SMC until the watchdog barked. The monitor is clearly
+ * still alive (probes on either side of the interrupt return), it just will not
+ * take this call while it is occupied.
+ *
+ * So do not re-issue. Report the interruption to the caller after the single
+ * attempt; one that can do without the call loses only that call, and one that
+ * cannot is free to try again once the monitor has finished whatever it is
+ * doing.
  */
-static bool scm_retry_interrupted(u32 r0, ktime_t timeout)
+static bool scm_retry_interrupted(u32 r0, ktime_t timeout, u64 id)
 {
 	if (r0 != SCM_INTERRUPTED)
 		return false;
 
-	if (!ktime_after(ktime_get(), timeout))
-		return true;
-
-	pr_err("scm: call interrupted for more than %d ms\n",
-	       SCM_INTERRUPTED_TIMEOUT_MS);
+	pr_warn("scm: call %#llx interrupted on cpu%d, not re-issuing\n",
+		id, raw_smp_processor_id());
 	return false;
 }
 
@@ -366,7 +370,7 @@ static int smc(u32 cmd_addr)
 			: "=r" (r0)
 			: "r" (r0), "r" (r1), "r" (r2)
 			: "r3");
-	} while (scm_retry_interrupted(r0, timeout));
+	} while (scm_retry_interrupted(r0, timeout, cmd_addr));
 	scm_in_flight_exit();
 	if (r0 == SCM_INTERRUPTED)
 		return -ETIMEDOUT;
@@ -606,7 +610,7 @@ static int __scm_call_armv8_64(u64 x0, u64 x1, u64 x2, u64 x3, u64 x4, u64 x5,
 			  "r" (r5), "r" (r6)
 			: "x7", "x8", "x9", "x10", "x11", "x12", "x13",
 			  "x14", "x15", "x16", "x17");
-	} while (scm_retry_interrupted(r0, timeout));
+	} while (scm_retry_interrupted(r0, timeout, x0));
 	scm_in_flight_exit();
 	if (r0 == SCM_INTERRUPTED)
 		return -ETIMEDOUT;
@@ -669,7 +673,7 @@ static int __scm_call_armv8_32(u32 w0, u32 w1, u32 w2, u32 w3, u32 w4, u32 w5,
 			: "x7", "x8", "x9", "x10", "x11", "x12", "x13",
 			"x14", "x15", "x16", "x17");
 
-	} while (scm_retry_interrupted(r0, timeout));
+	} while (scm_retry_interrupted(r0, timeout, w0));
 	scm_in_flight_exit();
 	if (r0 == SCM_INTERRUPTED)
 		return -ETIMEDOUT;
@@ -732,7 +736,7 @@ static int __scm_call_armv8_32(u32 w0, u32 w1, u32 w2, u32 w3, u32 w4, u32 w5,
 			: "r" (r0), "r" (r1), "r" (r2), "r" (r3), "r" (r4),
 			 "r" (r5), "r" (r6));
 
-	} while (scm_retry_interrupted(r0, timeout));
+	} while (scm_retry_interrupted(r0, timeout, w0));
 	scm_in_flight_exit();
 	if (r0 == SCM_INTERRUPTED)
 		return -ETIMEDOUT;
@@ -1339,7 +1343,7 @@ u32 scm_get_version(void)
 			: "=r" (r0), "=r" (r1)
 			: "r" (r0), "r" (r1)
 			: "r2", "r3");
-	} while (scm_retry_interrupted(r0, timeout));
+	} while (scm_retry_interrupted(r0, timeout, 0x600001));
 	if (r0 == SCM_INTERRUPTED) {
 		mutex_unlock(&scm_lock);
 		return version;
