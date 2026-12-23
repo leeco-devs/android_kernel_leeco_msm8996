@@ -672,7 +672,6 @@ CONFIG_MSM_SMD_PKT=y
 
 # Cache and M4M error reporting for the qcom,kryo_cache_erp64 and
 # qcom,m4m_erp64 nodes. The PANIC_ON_CE and PANIC_ON_UE variants stay off.
-CONFIG_MSM_CACHE_M4M_ERP64=y
 
 # LM3643/LM3648 flash LED the LeEco camera nodes drive over CCI.
 CONFIG_MSM_I2C_FLASH=y
@@ -780,3 +779,11 @@ CONFIG_MSM_QBT1000=y
 
 # NQx NFC controller, live on the x2 evt and max_plus boards.
 CONFIG_NFC_NQ=y
+
+# The cache/M4M error reporting driver stays off, as it is in the x2 4.4
+# port's own config. On this board it probes, arms the L1/L2/L3 error
+# interrupts, and then fires on errors that are not ours to handle: it resets
+# the SoC through the watchdog bite path with no panic line in the record, and
+# its M4M sibling shares the interrupt block that leaves cpu0 stuck in
+# irq/356-lmh-int. The port boots with the driver compiled out; match it.
+# CONFIG_MSM_CACHE_M4M_ERP64 is not set
