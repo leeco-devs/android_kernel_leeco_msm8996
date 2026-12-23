@@ -62,7 +62,6 @@ CONFIG_PCI_MSM=y
 CONFIG_ENABLE_FP_SIMD_SETTINGS=y
 CONFIG_MSM_APP_SETTINGS=y
 CONFIG_SCHED_MC=y
-CONFIG_NR_CPUS=8
 CONFIG_PREEMPT=y
 CONFIG_HZ_100=y
 CONFIG_CMA=y
@@ -787,3 +786,8 @@ CONFIG_NFC_NQ=y
 # its M4M sibling shares the interrupt block that leaves cpu0 stuck in
 # irq/356-lmh-int. The port boots with the driver compiled out; match it.
 # CONFIG_MSM_CACHE_M4M_ERP64 is not set
+# Match the x2 4.4 port where it differs: an XPU violation and a data
+# corruption report are both fatal there, and the part has four cores.
+CONFIG_QCOM_XPU_ERR_FATAL=y
+CONFIG_PANIC_ON_DATA_CORRUPTION=y
+CONFIG_NR_CPUS=4
