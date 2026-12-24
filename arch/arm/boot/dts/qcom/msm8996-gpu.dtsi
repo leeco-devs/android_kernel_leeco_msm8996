@@ -17,7 +17,6 @@
 		qcom,pas-id = <13>;
 		qcom,firmware-name = "a530_zap";
 		memory-region = <&peripheral_mem>;
-		status = "disabled";
 	};
 
 	msm_bus: qcom,kgsl-busmon{
