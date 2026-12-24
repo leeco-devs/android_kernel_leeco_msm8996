@@ -12,6 +12,7 @@
 
 #define SENSOR_DRIVER_I2C "i2c_camera"
 /* Header file declaration */
+#include <linux/stddef.h>
 #include "msm_sensor.h"
 #include "msm_sd.h"
 #include "camera.h"
@@ -822,7 +823,8 @@ int32_t msm_sensor_driver_probe(void *setting,
 			goto free_slave_info;
 		}
 		if (copy_from_user((void *)slave_info32, setting,
-			sizeof(*slave_info32))) {
+			offsetof(struct msm_camera_sensor_slave_info32,
+				bypass_video_node_creation))) {
 				pr_err("failed: copy_from_user");
 				rc = -EFAULT;
 				kfree(slave_info32);
