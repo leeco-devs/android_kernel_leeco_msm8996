@@ -651,10 +651,6 @@ static int __scm_call2(u32 fn_id, struct scm_desc *desc, bool retry)
 		return ret;
 
 	x0 = fn_id | scm_version_mask;
-	pr_info("scm: call %#llx arginfo %#llx args %llx %llx %llx %llx %llx cpu%d\n",
-		x0, desc->arginfo, desc->args[0], desc->args[1],
-		desc->args[2], desc->args[3], desc->args[4],
-		raw_smp_processor_id());
 	do {
 		mutex_lock(&scm_lock);
 
