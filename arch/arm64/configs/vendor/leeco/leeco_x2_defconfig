@@ -779,6 +779,24 @@ CONFIG_MSM_QBT1000=y
 # NQx NFC controller, live on the x2 evt and max_plus boards.
 CONFIG_NFC_NQ=y
 
+# eBPF. The tree already carries the whole late-4.4 cgroup-BPF set - the two
+# program types, BPF_PROG_ATTACH for all three cgroup types, the arm64 JIT and
+# a real verifier - but none of it is reachable without the syscall. Without
+# CONFIG_BPF_SYSCALL there is no bpf filesystem, init.rc's "mount bpf bpf
+# /sys/fs/bpf" fails, the loader exits 120 and netd never starts.
+#
+# CGROUP_BPF depends on BPF_SYSCALL; BPF_JIT needs HAVE_EBPF_JIT (selected by
+# arm64) and MODULES; NETFILTER_XT_MATCH_BPF needs NETFILTER_ADVANCED, which
+# defaults to y under NETFILTER; NET_ACT_BPF needs NET_CLS_ACT, which is
+# already on. All six are otherwise absent from every fragment and from
+# msm-perf_defconfig.
+CONFIG_BPF_SYSCALL=y
+CONFIG_CGROUP_BPF=y
+CONFIG_BPF_JIT=y
+CONFIG_NETFILTER_XT_MATCH_BPF=y
+CONFIG_NET_CLS_BPF=y
+CONFIG_NET_ACT_BPF=y
+
 # The cache/M4M error reporting driver stays off, as it is in the x2 4.4
 # port's own config. On this board it probes, arms the L1/L2/L3 error
 # interrupts, and then fires on errors that are not ours to handle: it resets
