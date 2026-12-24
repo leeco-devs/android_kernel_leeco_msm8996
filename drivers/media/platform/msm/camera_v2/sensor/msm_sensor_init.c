@@ -68,6 +68,8 @@ static int32_t msm_sensor_driver_cmd(struct msm_sensor_init_t *s_init,
 		return -EINVAL;
 	}
 
+	pr_info("%s: cfgtype %d\n", __func__, cfg->cfgtype);
+
 	switch (cfg->cfgtype) {
 	case CFG_SINIT_PROBE:
 		mutex_lock(&s_init->imutex);
@@ -93,6 +95,8 @@ static int32_t msm_sensor_driver_cmd(struct msm_sensor_init_t *s_init,
 		pr_err("default");
 		break;
 	}
+
+	pr_info("%s: cfgtype %d rc %d\n", __func__, cfg->cfgtype, rc);
 
 	return rc;
 }
