@@ -398,7 +398,7 @@
 	};
 
 	nq@28 {
-		status = "disabled";
+		status = "ok";
 	};
 
 	at24@51 {
