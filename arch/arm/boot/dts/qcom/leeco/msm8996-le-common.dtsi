@@ -417,6 +417,6 @@
 	};
 
 	qcom,ssc@1c00000 {
-		status = "ok";
+		status = "disabled";
 	};
 };
