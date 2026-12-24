@@ -409,8 +409,10 @@
 	 * stop returning: pil_init_image_trusted() logged "scm PAS_INIT_IMAGE
 	 * enter" and the watchdog then found that CPU inside SCM call
 	 * 0x42000201 for the rest of the boot. The port's scm.c, which this
-	 * branch carries, gets through that call, so both subsystems are
-	 * enabled again: audio, sensors and rotation depend on them.
+	 * branch carries, gets through that call, so the adsp is enabled
+	 * again: audio depends on it. The slpi stays off until the adsp is
+	 * proven on its own - enabling both at once hung the boot twice and
+	 * cannot say which of the two did it.
 	 */
 	qcom,lpass@9300000 {
 		status = "ok";
