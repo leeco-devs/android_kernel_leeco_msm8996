@@ -405,17 +405,18 @@
 	};
 
 	/*
-	 * The adsp and slpi firmware loads are where the secure monitor stops
-	 * returning: pil_init_image_trusted() logs "scm PAS_INIT_IMAGE enter"
-	 * and the watchdog then finds that CPU inside SCM call 0x42000201 for
-	 * the rest of the boot. Leave both subsystems off so the rest of the
-	 * boot can be judged without them; audio and sensors will not work.
+	 * The adsp and slpi firmware loads are where the secure monitor used to
+	 * stop returning: pil_init_image_trusted() logged "scm PAS_INIT_IMAGE
+	 * enter" and the watchdog then found that CPU inside SCM call
+	 * 0x42000201 for the rest of the boot. The port's scm.c, which this
+	 * branch carries, gets through that call, so both subsystems are
+	 * enabled again: audio, sensors and rotation depend on them.
 	 */
 	qcom,lpass@9300000 {
-		status = "disabled";
+		status = "ok";
 	};
 
 	qcom,ssc@1c00000 {
-		status = "disabled";
+		status = "ok";
 	};
 };
