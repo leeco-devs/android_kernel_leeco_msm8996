@@ -23,6 +23,7 @@
 	aliases {
 		i2c9 = &i2c_9;
 		i2c11 = &i2c_11;
+		serial1 = &blsp2_uart6;
 	};
 
 	reserved-memory {

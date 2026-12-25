@@ -678,6 +678,11 @@ CONFIG_MSM_I2C_FLASH=y
 # MAXQ616 infrared receiver, live on both board families.
 CONFIG_IR_MAXQ616=y
 
+# BLSP2 UART6 is the MAXQ616's control port (qcom,msm-lsuart-v14). The
+# 3.18 tree built msm_serial_hs_lite for it; without it the IR app has no
+# /dev/ttyHSL1 to talk to the chip.
+CONFIG_SERIAL_MSM_HSL=y
+
 # DRV2604L haptics, wired on i2c_9 of the x2 boards.
 CONFIG_INPUT_DRV2604L_HAPTICS=y
 
