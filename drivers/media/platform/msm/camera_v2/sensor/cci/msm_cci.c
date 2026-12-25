@@ -32,7 +32,7 @@
 #define CYCLES_PER_MICRO_SEC_DEFAULT 4915
 #define CCI_MAX_DELAY 1000000
 
-#define CCI_TIMEOUT msecs_to_jiffies(100)
+#define CCI_TIMEOUT msecs_to_jiffies(500)
 
 /* TODO move this somewhere else */
 #define MSM_CCI_DRV_NAME "msm_cci"
@@ -642,6 +642,7 @@ static int32_t msm_cci_data_queue(struct cci_device *cci_dev,
 			__func__, __LINE__, i2c_msg->data_type);
 		return -EINVAL;
 	}
+	mutex_lock(&cci_dev->cci_master_info[master].mutex);
 	reg_offset = master * 0x200 + queue * 0x100;
 
 	msm_camera_io_w_mb(cci_dev->cci_wait_sync_cfg.cid,
@@ -681,6 +682,7 @@ static int32_t msm_cci_data_queue(struct cci_device *cci_dev,
 	rc = msm_cci_lock_queue(cci_dev, master, queue, 1);
 	if (rc < 0) {
 		pr_err("%s failed line %d\n", __func__, __LINE__);
+		mutex_unlock(&cci_dev->cci_master_info[master].mutex);
 		return rc;
 	}
 
@@ -690,6 +692,7 @@ static int32_t msm_cci_data_queue(struct cci_device *cci_dev,
 			i2c_cmd, &pack);
 		if (len <= 0) {
 			pr_err("%s failed line %d\n", __func__, __LINE__);
+			mutex_unlock(&cci_dev->cci_master_info[master].mutex);
 			return -EINVAL;
 		}
 
@@ -705,6 +708,7 @@ static int32_t msm_cci_data_queue(struct cci_device *cci_dev,
 				if (rc < 0) {
 					pr_err("%s failed line %d\n",
 						__func__, __LINE__);
+					mutex_unlock(&cci_dev->cci_master_info[master].mutex);
 					return rc;
 				}
 				continue;
@@ -807,6 +811,7 @@ static int32_t msm_cci_data_queue(struct cci_device *cci_dev,
 	}
 
 	rc = msm_cci_transfer_end(cci_dev, master, queue);
+	mutex_unlock(&cci_dev->cci_master_info[master].mutex);
 	if (rc < 0) {
 		pr_err("%s: %d failed rc %d\n", __func__, __LINE__, rc);
 		return rc;
@@ -1334,12 +1339,12 @@ static int32_t msm_cci_init(struct v4l2_subdev *sd,
 		master = c_ctrl->cci_info->cci_i2c_master;
 		CDBG("%s:%d master %d\n", __func__, __LINE__, master);
 		if (master < MASTER_MAX && master >= 0) {
-			mutex_lock(&cci_dev->cci_master_info[master].mutex);
+			flush_workqueue(cci_dev->write_wq[master]);
 			mutex_lock(&cci_dev->cci_master_info[master].
 				mutex_q[PRIORITY_QUEUE]);
 			mutex_lock(&cci_dev->cci_master_info[master].
 				mutex_q[SYNC_QUEUE]);
-			flush_workqueue(cci_dev->write_wq[master]);
+			mutex_lock(&cci_dev->cci_master_info[master].mutex);
 			/* Re-initialize the completion */
 			reinit_completion(&cci_dev->
 				cci_master_info[master].reset_complete);
@@ -1363,11 +1368,11 @@ static int32_t msm_cci_init(struct v4l2_subdev *sd,
 			if (rc <= 0)
 				pr_err("%s:%d wait failed %d\n", __func__,
 					__LINE__, rc);
+			mutex_unlock(&cci_dev->cci_master_info[master].mutex);
 			mutex_unlock(&cci_dev->cci_master_info[master].
 				mutex_q[SYNC_QUEUE]);
 			mutex_unlock(&cci_dev->cci_master_info[master].
 				mutex_q[PRIORITY_QUEUE]);
-			mutex_unlock(&cci_dev->cci_master_info[master].mutex);
 		}
 		return 0;
 	}
