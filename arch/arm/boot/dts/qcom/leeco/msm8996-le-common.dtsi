@@ -421,4 +421,16 @@
 	qcom,ssc@1c00000 {
 		status = "disabled";
 	};
+
+	/*
+	 * The IPA is the last thing on the console when the ADSP-enabled boot
+	 * stops, and LINE-7's ranking leaves it as the only candidate by
+	 * elimination rather than by positive evidence: the CX corner-7 vote is
+	 * released at 14.73 s, the interrupt counts are flat, and the clock
+	 * cycling is ipacm's ioctls. Disable it to find out - if the boot comes
+	 * up, the IPA is the cause; if it still hangs, the IPA is not it.
+	 */
+	qcom,ipa@680000 {
+		status = "disabled";
+	};
 };
