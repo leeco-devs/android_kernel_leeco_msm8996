@@ -3880,6 +3880,7 @@ QDF_STATUS cds_pdev_get_pcl(enum tQDF_ADAPTER_MODE mode,
 QDF_STATUS cds_pdev_get_pcl(enum tQDF_ADAPTER_MODE mode,
 			    struct sir_pcl_list *pcl)
 {
+	qdf_mem_zero(pcl, sizeof(*pcl));
 	return QDF_STATUS_SUCCESS;
 }
 #endif
@@ -3931,7 +3932,7 @@ void cds_set_pcl_for_existing_combo(enum cds_con_mode mode)
 	uint8_t num_cxn_del = 0;
 	enum tQDF_ADAPTER_MODE pcl_mode;
 	cds_context_type *cds_ctx;
-	struct sir_pcl_list pcl;
+	struct sir_pcl_list pcl = {0};
 	hdd_context_t *hdd_ctx;
 
 	cds_ctx = cds_get_context(QDF_MODULE_ID_QDF);
