@@ -396,15 +396,6 @@
 
 &soc {
 	/*
-	 * The generic qcom,qbt1000 node has no clocks, IPC GPIO or finger
-	 * detect GPIO, so probe always fails. No LeEco board describes this
-	 * fingerprint controller; keep the node disabled.
-	 */
-	qcom,qbt1000 {
-		status = "disabled";
-	};
-
-	/*
 	 * The adsp and slpi firmware loads are where the secure monitor used to
 	 * stop returning: pil_init_image_trusted() logged "scm PAS_INIT_IMAGE
 	 * enter" and the watchdog then found that CPU inside SCM call
