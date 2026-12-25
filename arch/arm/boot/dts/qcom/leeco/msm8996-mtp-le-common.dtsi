@@ -768,6 +768,22 @@
 		qcom,wsa-aux-dev-prefix = "SpkrLeft", "SpkrRight",
 					  "SpkrLeft", "SpkrRight";
 	};
+
+	qcom,msm-pcm {
+		qcom,avs-version;
+	};
+
+	qcom,msm-pcm-low-latency {
+		qcom,avs-version;
+	};
+
+	qcom,msm-ultra-low-latency {
+		qcom,avs-version;
+	};
+
+	qcom,msm-compress-dsp {
+		qcom,avs-version;
+	};
 };
 
 &pm8994_gpios {
