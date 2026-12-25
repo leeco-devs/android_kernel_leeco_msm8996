@@ -808,6 +808,8 @@ int32_t msm_sensor_driver_probe(void *setting,
 		return -EINVAL;
 	}
 
+	pr_info("msm_sensor_driver_probe: enter\n");
+
 	/* Allocate memory for slave info */
 	slave_info = kzalloc(sizeof(*slave_info), GFP_KERNEL);
 	if (!slave_info)
@@ -897,6 +899,8 @@ int32_t msm_sensor_driver_probe(void *setting,
 		rc = -EINVAL;
 		goto free_slave_info;
 	}
+
+	pr_info("msm_sensor_driver_probe: sensor %s\n", slave_info->sensor_name);
 
 	/* Print slave info */
 	CDBG("camera id %d Slave addr 0x%X addr_type %d\n",
@@ -1159,6 +1163,7 @@ free_camera_info:
 	kfree(camera_info);
 free_slave_info:
 	kfree(slave_info);
+	pr_info("msm_sensor_driver_probe: rc %d\n", rc);
 	return rc;
 }
 
