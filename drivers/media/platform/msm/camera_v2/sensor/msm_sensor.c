@@ -251,6 +251,8 @@ static bool msm_sensor_otp_id_matches(uint16_t data_flag, uint8_t offset,
 	uint8_t otp_buf[MSM_OTP_REAR_CAMERA_MODULE_ID_BUFF_SIZE];
 	int rc;
 
+	pr_info("%s: flag %d: checking OTP id, expected 0x%x\n", __func__,
+		data_flag, expected);
 	rc = msm_get_otp_data(otp_buf, sizeof(otp_buf), data_flag);
 	if (rc < 0) {
 		pr_err("%s: flag %d: no OTP id available (%d)\n", __func__,
@@ -258,8 +260,9 @@ static bool msm_sensor_otp_id_matches(uint16_t data_flag, uint8_t offset,
 		return !expected;
 	}
 
-	pr_err("%s: flag %d: OTP id 0x%x, expected 0x%x\n", __func__, data_flag,
-		otp_buf[offset], expected);
+	pr_info("%s: flag %d: OTP id 0x%x, expected 0x%x -> %s\n", __func__,
+		data_flag, otp_buf[offset], expected,
+		otp_buf[offset] == expected ? "match" : "mismatch");
 	return otp_buf[offset] == expected;
 }
 
