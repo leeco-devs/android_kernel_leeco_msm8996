@@ -408,11 +408,46 @@ static long msm_sensor_subdev_do_ioctl(
 {
 	struct video_device *vdev = video_devdata(file);
 	struct v4l2_subdev *sd = vdev_to_v4l2_subdev(vdev);
+	struct sensorb_cfg_data32_318 *u32_318;
+	struct sensorb_cfg_data32 cdata32;
+	long rc;
+
 	switch (cmd) {
 	case VIDIOC_MSM_SENSOR_CFG32:
 		cmd = VIDIOC_MSM_SENSOR_CFG;
 	default:
 		return msm_sensor_subdev_ioctl(sd, cmd, arg);
+	case VIDIOC_MSM_SENSOR_CFG32_318:
+		u32_318 = (struct sensorb_cfg_data32_318 *)arg;
+		if (u32_318->cfgtype != CFG_GET_SENSOR_INFO)
+			return msm_sensor_subdev_ioctl(sd,
+				VIDIOC_MSM_SENSOR_CFG, arg);
+		memset(&cdata32, 0, sizeof(cdata32));
+		cdata32.cfgtype = u32_318->cfgtype;
+		rc = msm_sensor_subdev_ioctl(sd, VIDIOC_MSM_SENSOR_CFG,
+			&cdata32);
+		if (rc < 0)
+			return rc;
+		strlcpy(u32_318->cfg.sensor_info.sensor_name,
+			cdata32.cfg.sensor_info.sensor_name,
+			sizeof(u32_318->cfg.sensor_info.sensor_name));
+		u32_318->cfg.sensor_info.session_id =
+			cdata32.cfg.sensor_info.session_id;
+		memcpy(u32_318->cfg.sensor_info.subdev_id,
+			cdata32.cfg.sensor_info.subdev_id,
+			sizeof(u32_318->cfg.sensor_info.subdev_id));
+		memcpy(u32_318->cfg.sensor_info.subdev_intf,
+			cdata32.cfg.sensor_info.subdev_intf,
+			sizeof(u32_318->cfg.sensor_info.subdev_intf));
+		u32_318->cfg.sensor_info.is_mount_angle_valid =
+			cdata32.cfg.sensor_info.is_mount_angle_valid;
+		u32_318->cfg.sensor_info.sensor_mount_angle =
+			cdata32.cfg.sensor_info.sensor_mount_angle;
+		u32_318->cfg.sensor_info.modes_supported =
+			cdata32.cfg.sensor_info.modes_supported;
+		u32_318->cfg.sensor_info.position =
+			cdata32.cfg.sensor_info.position;
+		return 0;
 	}
 }
 

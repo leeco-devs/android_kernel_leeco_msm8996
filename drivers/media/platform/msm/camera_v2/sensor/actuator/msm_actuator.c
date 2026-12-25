@@ -1717,6 +1717,7 @@ static long msm_actuator_subdev_do_ioctl(
 	long rc;
 
 	switch (cmd) {
+	case VIDIOC_MSM_ACTUATOR_CFG32_318:
 	case VIDIOC_MSM_ACTUATOR_CFG32:
 		cmd = VIDIOC_MSM_ACTUATOR_CFG;
 		switch (u32->cfgtype) {

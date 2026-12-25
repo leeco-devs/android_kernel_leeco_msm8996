@@ -2874,7 +2874,7 @@ MODULE_DEVICE_TABLE(of, msm_eeprom_dt_match);
 
 static struct platform_driver msm_eeprom_platform_driver = {
 	.driver = {
-		.name = "qcom,eeprom",
+		.name = "letv,eeprom",
 		.owner = THIS_MODULE,
 		.of_match_table = msm_eeprom_dt_match,
 	},
@@ -2883,7 +2883,7 @@ static struct platform_driver msm_eeprom_platform_driver = {
 };
 
 static const struct i2c_device_id msm_eeprom_i2c_id[] = {
-	{ "msm_eeprom", (kernel_ulong_t)NULL},
+	{ "msm_eeprom_letv", (kernel_ulong_t)NULL},
 	{ }
 };
 
@@ -2892,13 +2892,13 @@ static struct i2c_driver msm_eeprom_i2c_driver = {
 	.probe  = msm_eeprom_i2c_probe,
 	.remove = msm_eeprom_i2c_remove,
 	.driver = {
-		.name = "msm_eeprom",
+		.name = "msm_eeprom_letv",
 	},
 };
 
 static struct spi_driver msm_eeprom_spi_driver = {
 	.driver = {
-		.name = "qcom_eeprom",
+		.name = "letv_eeprom",
 		.owner = THIS_MODULE,
 		.of_match_table = msm_eeprom_dt_match,
 	},

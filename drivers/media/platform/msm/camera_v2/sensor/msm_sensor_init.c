@@ -154,6 +154,43 @@ static long msm_sensor_init_subdev_do_ioctl(
 		strlcpy(u32->entity_name, sensor_init_data.entity_name,
 			sizeof(sensor_init_data.entity_name));
 		return 0;
+	case VIDIOC_MSM_SENSOR_INIT_CFG32_318: {
+		struct sensor_init_cfg_data32_318 *u32_318 =
+			(struct sensor_init_cfg_data32_318 *)arg;
+
+		memset(&sensor_init_data, 0, sizeof(sensor_init_data));
+		sensor_init_data.cfgtype = u32_318->cfgtype;
+		sensor_init_data.cfg.setting = compat_ptr(u32_318->cfg.setting);
+		cmd = VIDIOC_MSM_SENSOR_INIT_CFG;
+		rc = msm_sensor_init_subdev_ioctl(sd, cmd, &sensor_init_data);
+		if (rc < 0) {
+			pr_err("%s:%d VIDIOC_MSM_SENSOR_INIT_CFG failed (non-fatal)",
+				__func__, __LINE__);
+			return rc;
+		}
+		strlcpy(u32_318->probed_info.sensor_name,
+			sensor_init_data.probed_info.sensor_name,
+			sizeof(u32_318->probed_info.sensor_name));
+		u32_318->probed_info.session_id =
+			sensor_init_data.probed_info.session_id;
+		memcpy(u32_318->probed_info.subdev_id,
+			sensor_init_data.probed_info.subdev_id,
+			sizeof(u32_318->probed_info.subdev_id));
+		memcpy(u32_318->probed_info.subdev_intf,
+			sensor_init_data.probed_info.subdev_intf,
+			sizeof(u32_318->probed_info.subdev_intf));
+		u32_318->probed_info.is_mount_angle_valid =
+			sensor_init_data.probed_info.is_mount_angle_valid;
+		u32_318->probed_info.sensor_mount_angle =
+			sensor_init_data.probed_info.sensor_mount_angle;
+		u32_318->probed_info.modes_supported =
+			sensor_init_data.probed_info.modes_supported;
+		u32_318->probed_info.position =
+			sensor_init_data.probed_info.position;
+		strlcpy(u32_318->entity_name, sensor_init_data.entity_name,
+			sizeof(u32_318->entity_name));
+		return 0;
+	}
 	default:
 		return msm_sensor_init_subdev_ioctl(sd, cmd, arg);
 	}
