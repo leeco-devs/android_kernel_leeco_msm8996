@@ -343,6 +343,7 @@
 		reg = <0x075b4000 0x1000>;
 		interrupts = <0 118 0>;
 		status = "disabled";
+		leeco,ir-uart-230400;
 
 		clock-names = "core_clk", "iface_clk";
 		clocks = <&clock_gcc clk_gcc_blsp2_uart6_apps_clk>,

@@ -28,6 +28,7 @@
  * Make sure that Clock driver for platform support setting clock rate to zero.
  * @use_pm: use this to enable power management
  * @line: Used to set UART Port number.
+ * @ir_uart_230400: treat a 115200 request as 230400 (LeEco MAXQ616 IR UART).
  */
 struct msm_serial_hslite_platform_data {
 	unsigned config_gpio;
@@ -38,6 +39,7 @@ struct msm_serial_hslite_platform_data {
 	bool set_uart_clk_zero;
 	bool use_pm;
 	int line;
+	bool ir_uart_230400;
 };
 
 #endif

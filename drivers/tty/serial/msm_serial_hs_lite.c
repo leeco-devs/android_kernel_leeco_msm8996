@@ -93,6 +93,7 @@ struct msm_hsl_port {
 	u32			bus_perf_client;
 	/* BLSP UART required BUS Scaling data */
 	struct msm_bus_scale_pdata *bus_scale_table;
+	bool			ir_uart_230400;
 };
 
 #define UARTDM_VERSION_11_13	0
@@ -1095,6 +1096,13 @@ static void msm_hsl_set_termios(struct uart_port *port,
 	if (baud == 200)
 		baud = 3200000;
 
+	/*
+	 * The MAXQ616 IR blaster runs at 230400, but Zaza Remote requests
+	 * 115200 on the LeEco IR UART. Map it to the baud the chip expects.
+	 */
+	if (msm_hsl_port->ir_uart_230400 && baud == 115200)
+		baud = 230400;
+
 	msm_hsl_set_baud_rate(port, baud);
 
 	vid = UART_TO_MSM(port)->ver_id;
@@ -1683,6 +1691,8 @@ static struct msm_serial_hslite_platform_data
 	}
 
 	pdata->use_pm = of_property_read_bool(node, "qcom,use-pm");
+	pdata->ir_uart_230400 = of_property_read_bool(node,
+						"leeco,ir-uart-230400");
 
 	return pdata;
 }
@@ -1763,6 +1773,8 @@ static int msm_serial_hsl_probe(struct platform_device *pdev)
 		msm_hsl_port->func_mode = UART_FOUR_WIRE;
 	else
 		msm_hsl_port->func_mode = UART_TWO_WIRE;
+
+	msm_hsl_port->ir_uart_230400 = pdata && pdata->ir_uart_230400;
 
 	match = of_match_device(msm_hsl_match_table, &pdev->dev);
 	if (!match) {
