@@ -3450,9 +3450,18 @@ void _ipa_enable_clks_v2_0(void)
 		if (atomic_inc_return(&clk_enable_calls) == 50)
 			dump_stack();
 	}
-	/* Enable the BAM IRQ. */
-	ipa_sps_irq_control_all(true);
-	ipa_suspend_apps_pipes(false);
+	/*
+	 * The BAM IRQ control touches the IPA BAM registers. Until the uC
+	 * is loaded the IPA hardware is not initialized, and ipacm can
+	 * already have set up a system pipe (LAN_CONS) and be cycling the
+	 * clocks; touching the BAM then hangs the boot. Skip it until the
+	 * uC is up.
+	 */
+	if (ipa2_uc_state_check() == 0) {
+		/* Enable the BAM IRQ. */
+		ipa_sps_irq_control_all(true);
+		ipa_suspend_apps_pipes(false);
+	}
 }
 
 void _ipa_enable_clks_v1_1(void)
