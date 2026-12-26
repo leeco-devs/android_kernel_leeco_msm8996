@@ -537,6 +537,7 @@
 	qcom,battery-data = <&mtp_batterydata>;
 	qcom,ext-sense-type;
 	qcom,resume-soc = <99>;
+	qcom,vbat-estimate-diff-mv = <300>;
 };
 
 &i2c_7 {
