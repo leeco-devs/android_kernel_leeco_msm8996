@@ -1278,6 +1278,178 @@ static int32_t msm_flash_get_i2c_addr(struct device_node *of_node,
 	return rc;
 }
 
+static ssize_t
+flashled_chipid_show(struct device *dev, struct device_attribute *attr,
+	char *buf)
+{
+	struct msm_flash_ctrl_t *flash_ctrl = dev_get_drvdata(dev);
+	uint16_t data = 0;
+
+	if (MSM_CAMERA_POWER_RELEASE == flash_ctrl->power_state) {
+		if (msm_sensor_power_onoff(1, 0)) {
+			pr_err("%s: Fail to power up\n", __func__);
+			return sprintf(buf, "%d\n", data);
+		}
+		flash_ctrl->power_state = MSM_CAMERA_POWER_INIT;
+	}
+	flash_ctrl->flash_i2c_client.addr_type = MSM_CAMERA_I2C_BYTE_ADDR;
+	msm_camera_cci_i2c_read(&flash_ctrl->flash_i2c_client,
+		0x0C, &data, MSM_CAMERA_I2C_BYTE_DATA);
+	return sprintf(buf, "%d\n", data);
+}
+
+static ssize_t flashled1_store(struct device *dev,
+	struct device_attribute *attr, const char *buf, size_t size)
+{
+	struct msm_flash_ctrl_t *flash_ctrl = dev_get_drvdata(dev);
+	uint16_t data = 0;
+	uint16_t cur = 0;
+	uint16_t num = 0;
+
+	for (num = 0; buf[num] >= '0' && buf[num] <= '9'; num++)
+		;
+	switch (num) {
+	case 3:
+		cur = (buf[0] - '0') * 100 + (buf[1] - '0') * 10 +
+			(buf[2] - '0');
+		break;
+	case 2:
+		cur = (buf[0] - '0') * 10 + (buf[1] - '0');
+		break;
+	case 1:
+		cur = buf[0] - '0';
+		break;
+	default:
+		pr_err("%s:%d Err: buf=%s\n", __func__, __LINE__, buf);
+		return size;
+	}
+
+	if (cur == 1) {
+		pr_debug("%s: torch mode\n", __func__);
+		cur = 90;
+	}
+
+	if (MSM_CAMERA_POWER_RELEASE == flash_ctrl->power_state) {
+		if (msm_sensor_power_onoff(1, 0)) {
+			pr_err("%s: Fail to power up\n", __func__);
+			return size;
+		}
+		flash_ctrl->power_state = MSM_CAMERA_POWER_INIT;
+	}
+
+	if (cur > 0 && cur <= 120) {
+		flash_ctrl->flash_i2c_client.addr_type =
+			MSM_CAMERA_I2C_BYTE_ADDR;
+		data = cur;
+		msm_camera_cci_i2c_write(&flash_ctrl->flash_i2c_client,
+			0x05, data, MSM_CAMERA_I2C_BYTE_DATA);
+		data = 0;
+		msm_camera_cci_i2c_read(&flash_ctrl->flash_i2c_client,
+			0x01, &data, MSM_CAMERA_I2C_BYTE_DATA);
+		data = data | 0x89;
+		msm_camera_cci_i2c_write(&flash_ctrl->flash_i2c_client,
+			0x01, data, MSM_CAMERA_I2C_BYTE_DATA);
+	} else if (cur == 0) {
+		flash_ctrl->flash_i2c_client.addr_type =
+			MSM_CAMERA_I2C_BYTE_ADDR;
+		msm_camera_cci_i2c_write(&flash_ctrl->flash_i2c_client,
+			0x05, 0, MSM_CAMERA_I2C_BYTE_DATA);
+		data = 0;
+		msm_camera_cci_i2c_read(&flash_ctrl->flash_i2c_client,
+			0x01, &data, MSM_CAMERA_I2C_BYTE_DATA);
+		data = data & 0xFE;
+		msm_camera_cci_i2c_write(&flash_ctrl->flash_i2c_client,
+			0x01, data, MSM_CAMERA_I2C_BYTE_DATA);
+		if (msm_sensor_power_onoff(0, 0)) {
+			pr_err("%s: Fail to power down\n", __func__);
+			return size;
+		}
+		flash_ctrl->power_state = MSM_CAMERA_POWER_RELEASE;
+	} else {
+		pr_err("%s: UNKNOWN CMD\n", __func__);
+	}
+
+	return size;
+}
+
+static ssize_t flashled2_store(struct device *dev,
+	struct device_attribute *attr, const char *buf, size_t size)
+{
+	struct msm_flash_ctrl_t *flash_ctrl = dev_get_drvdata(dev);
+	uint16_t data = 0;
+	uint16_t cur = 0;
+	uint16_t num = 0;
+
+	for (num = 0; buf[num] >= '0' && buf[num] <= '9'; num++)
+		;
+	switch (num) {
+	case 3:
+		cur = (buf[0] - '0') * 100 + (buf[1] - '0') * 10 +
+			(buf[2] - '0');
+		break;
+	case 2:
+		cur = (buf[0] - '0') * 10 + (buf[1] - '0');
+		break;
+	case 1:
+		cur = buf[0] - '0';
+		break;
+	default:
+		pr_err("%s:%d Err: buf=%s\n", __func__, __LINE__, buf);
+		return size;
+	}
+
+	if (cur == 1) {
+		pr_debug("%s: torch mode\n", __func__);
+		cur = 90;
+	}
+
+	if (MSM_CAMERA_POWER_RELEASE == flash_ctrl->power_state) {
+		if (msm_sensor_power_onoff(1, 0)) {
+			pr_err("%s: Fail to power up\n", __func__);
+			return size;
+		}
+		flash_ctrl->power_state = MSM_CAMERA_POWER_INIT;
+	}
+
+	if (cur > 0 && cur <= 120) {
+		flash_ctrl->flash_i2c_client.addr_type =
+			MSM_CAMERA_I2C_BYTE_ADDR;
+		data = cur;
+		msm_camera_cci_i2c_write(&flash_ctrl->flash_i2c_client,
+			0x06, data, MSM_CAMERA_I2C_BYTE_DATA);
+		data = 0;
+		msm_camera_cci_i2c_read(&flash_ctrl->flash_i2c_client,
+			0x01, &data, MSM_CAMERA_I2C_BYTE_DATA);
+		data = data | 0x8A;
+		msm_camera_cci_i2c_write(&flash_ctrl->flash_i2c_client,
+			0x01, data, MSM_CAMERA_I2C_BYTE_DATA);
+	} else if (cur == 0) {
+		flash_ctrl->flash_i2c_client.addr_type =
+			MSM_CAMERA_I2C_BYTE_ADDR;
+		msm_camera_cci_i2c_write(&flash_ctrl->flash_i2c_client,
+			0x06, 0, MSM_CAMERA_I2C_BYTE_DATA);
+		data = 0;
+		msm_camera_cci_i2c_read(&flash_ctrl->flash_i2c_client,
+			0x01, &data, MSM_CAMERA_I2C_BYTE_DATA);
+		data = data & 0xFD;
+		msm_camera_cci_i2c_write(&flash_ctrl->flash_i2c_client,
+			0x01, data, MSM_CAMERA_I2C_BYTE_DATA);
+		if (msm_sensor_power_onoff(0, 0)) {
+			pr_err("%s: Fail to power down\n", __func__);
+			return size;
+		}
+		flash_ctrl->power_state = MSM_CAMERA_POWER_RELEASE;
+	} else {
+		pr_err("%s: UNKNOWN CMD\n", __func__);
+	}
+
+	return size;
+}
+
+static DEVICE_ATTR(flashled1, 0660, NULL, flashled1_store);
+static DEVICE_ATTR(flashled2, 0660, NULL, flashled2_store);
+static DEVICE_ATTR(flashled_chipid, 0444, flashled_chipid_show, NULL);
+
 static int32_t msm_flash_platform_probe(struct platform_device *pdev)
 {
 	int32_t rc = 0;
@@ -1362,8 +1534,23 @@ static int32_t msm_flash_platform_probe(struct platform_device *pdev)
 #endif
 	flash_ctrl->msm_sd.sd.devnode->fops = &msm_flash_v4l2_subdev_fops;
 
-	if (flash_ctrl->flash_driver_type == FLASH_DRIVER_PMIC)
+	if (flash_ctrl->flash_driver_type == FLASH_DRIVER_PMIC) {
 		rc = msm_torch_create_classdev(pdev, flash_ctrl);
+	} else {
+		dev_set_drvdata(&flash_ctrl->pdev->dev, flash_ctrl);
+		rc = sysfs_create_file(&flash_ctrl->pdev->dev.kobj,
+			&dev_attr_flashled_chipid.attr);
+		if (rc)
+			pr_err("failed to create flash led chip id: %d\n", rc);
+		rc = sysfs_create_file(&flash_ctrl->pdev->dev.kobj,
+			&dev_attr_flashled1.attr);
+		if (rc)
+			pr_err("failed to create flash led1: %d\n", rc);
+		rc = sysfs_create_file(&flash_ctrl->pdev->dev.kobj,
+			&dev_attr_flashled2.attr);
+		if (rc)
+			pr_err("failed to create flash led2: %d\n", rc);
+	}
 
 	CDBG("probe success\n");
 	return rc;

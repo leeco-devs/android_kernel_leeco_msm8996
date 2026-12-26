@@ -1570,6 +1570,17 @@ static struct i2c_driver msm_sensor_driver_i2c = {
 	},
 };
 
+int msm_sensor_power_onoff(int onoff, int dev_id)
+{
+	if (dev_id < 0 || dev_id >= MAX_CAMERAS || !g_sctrl[dev_id])
+		return -EINVAL;
+	if (onoff)
+		return msm_sensor_power_up_no_check_id(g_sctrl[dev_id]);
+	else
+		return msm_sensor_power_down(g_sctrl[dev_id]);
+}
+EXPORT_SYMBOL(msm_sensor_power_onoff);
+
 static int __init msm_sensor_driver_init(void)
 {
 	int32_t rc = 0;
