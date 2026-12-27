@@ -998,6 +998,19 @@ int ipa_sps_connect_safe(struct sps_pipe *h, struct sps_connect *connect,
 		if (res)
 			return res;
 	}
+	/*
+	 * sps_connect() programs the IPA BAM registers. Once the uC interface
+	 * is initialized but the modem has not loaded the uC yet, the IPA
+	 * hardware is not initialized and ipacm can already be setting up
+	 * system pipes; the BAM write then hangs the boot in
+	 * sps_bam_pipe_set_params -> pipe_set_irq -> bam_write_reg. Defer the
+	 * connect until the uC is up so ipacm can retry. The probe path runs
+	 * before ipa_uc_interface_init() and must still connect.
+	 */
+	if (ipa_ctx->uc_ctx.uc_inited && ipa2_uc_state_check()) {
+		IPADBG("uC is not loaded, deferring sps_connect\n");
+		return -EAGAIN;
+	}
 	return sps_connect(h, connect);
 }
 EXPORT_SYMBOL(ipa_sps_connect_safe);
