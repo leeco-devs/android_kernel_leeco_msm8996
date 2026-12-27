@@ -672,7 +672,6 @@ CONFIG_MSM_SMD_PKT=y
 
 # Cache and M4M error reporting for the qcom,kryo_cache_erp64 and
 # qcom,m4m_erp64 nodes. The PANIC_ON_CE and PANIC_ON_UE variants stay off.
-CONFIG_MSM_CACHE_M4M_ERP64=y
 
 # LM3643/LM3648 flash LED the LeEco camera nodes drive over CCI.
 CONFIG_MSM_I2C_FLASH=y
@@ -778,3 +777,8 @@ CONFIG_QPNP_MHL=y
 # CONFIG_TOUCHKEY_ATMEGA48A_LETV is not set
 # CONFIG_MSM_QBT1000 is not set
 # QPNP_TYPEC stays off: unported here, as on x2.
+
+# The cache/M4M error reporting driver stays off, as on x2: it arms the
+# L1/L2/L3 error interrupts and resets the SoC through the watchdog bite path
+# with no panic line, and its M4M sibling leaves cpu0 stuck in irq/356-lmh-int.
+# CONFIG_MSM_CACHE_M4M_ERP64 is not set
