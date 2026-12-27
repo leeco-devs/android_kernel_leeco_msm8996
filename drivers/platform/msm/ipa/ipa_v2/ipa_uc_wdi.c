@@ -1733,6 +1733,8 @@ int ipa2_uc_reg_rdyCB(
 
 	if (inout == NULL) {
 		IPAERR("bad parm. inout=%p ", inout);
+		if (ipa2_uc_state_check())
+			return -EPERM;
 		return -EINVAL;
 	}
 
