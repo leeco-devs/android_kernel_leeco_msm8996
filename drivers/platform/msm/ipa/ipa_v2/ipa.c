@@ -3583,8 +3583,16 @@ void _ipa_disable_clks_v1_1(void)
 void _ipa_disable_clks_v2_0(void)
 {
 	IPADBG_LOW("disabling gcc_ipa_clk\n");
-	ipa_suspend_apps_pipes(true);
-	ipa_sps_irq_control_all(false);
+	/*
+	 * Mirror the enable path: do not touch the BAM or the apps pipes
+	 * until the uC is loaded. ipacm can cycle the clocks before the
+	 * modem/uC is up, and sps_set_config() on the BAM then hangs the
+	 * boot in sps_bam_lock -> bam_write_reg.
+	 */
+	if (ipa2_uc_state_check() == 0) {
+		ipa_suspend_apps_pipes(true);
+		ipa_sps_irq_control_all(false);
+	}
 	ipa_uc_notify_clk_state(false);
 	if (ipa_clk)
 		clk_disable_unprepare(ipa_clk);
