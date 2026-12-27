@@ -612,7 +612,6 @@ CONFIG_SCHEDSTATS=y
 CONFIG_IPC_LOGGING=y
 CONFIG_CPU_FREQ_SWITCH_PROFILER=y
 CONFIG_DEBUG_SET_MODULE_RONX=y
-CONFIG_DEBUG_ALIGN_RODATA=y
 CONFIG_PFK=y
 CONFIG_SECURITY_PERF_EVENTS_RESTRICT=y
 CONFIG_SECURITY=y
@@ -765,6 +764,13 @@ CONFIG_CRYPTO_LZ4=y
 # NETFILTER_XT_MATCH_SOCKET is on in msm-perf_defconfig and
 # NETFILTER_XT_MATCH_OWNER is unset, so the Kconfig dependency is satisfied.
 CONFIG_NETFILTER_XT_MATCH_QTAGUID=y
+
+# The bootloader refuses a kernel whose Image header image_size exceeds 32 MB
+# (0x2000000): with xt_qtaguid built in, the 2 MB section alignment that
+# the DEBUG_ALIGN_RODATA option forces pushed .rodata to the next 2 MB boundary and grew
+# the Image from 0x1f10000 to 0x2111000, and the boot hung before the pstore
+# console registered. 64 KB section alignment keeps the Image at ~0x1f20000.
+# CONFIG_DEBUG_ALIGN_RODATA is not set
 
 # ===== vendor/leeco/leeco_x2.conf =====
 # LeEco x2, merged after leeco_msm8996-common.conf.
