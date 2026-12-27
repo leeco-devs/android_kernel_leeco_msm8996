@@ -757,6 +757,16 @@ CONFIG_CGROUP_SCHEDTUNE=y
 # zram comp_algorithm lz4, selected by init.qcom.rc.
 CONFIG_CRYPTO_LZ4=y
 
+# xt_qtaguid, the per-UID socket accounting NetworkStats reads from
+# /proc/net/xt_qtaguid/stats. The 4.4 kernel dropped it in 8e649e002117, but
+# the legacy framework compatibility matrix (compatibility_matrix.legacy.xml,
+# the one a first_api_level 23 device is checked against) still requires
+# this option: without it VintfObject.verifyWithoutAvb() fails at boot and
+# the system shows the "internal problem with your device" dialog.
+# NETFILTER_XT_MATCH_SOCKET is on in msm-perf_defconfig and
+# NETFILTER_XT_MATCH_OWNER is unset, so the Kconfig dependency is satisfied.
+CONFIG_NETFILTER_XT_MATCH_QTAGUID=y
+
 # ===== vendor/leeco/leeco_zl1.conf =====
 # LeEco zl1, merged after leeco_msm8996-common.conf.
 # Fed to gen-defconfigs.py, which must be rerun after any edit here.
