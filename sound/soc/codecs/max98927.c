@@ -500,7 +500,7 @@ static int f0_detect_deinit(void)
 
 static int fade_in_out = -1;
 
-static int fade_in_out_parm_set(const char *val, struct kernel_param *kp)
+static int fade_in_out_parm_set(const char *val, const struct kernel_param *kp)
 {
 	struct dsm_params* params;
 	int ret,mode,fade_in,fade_out,mute;
