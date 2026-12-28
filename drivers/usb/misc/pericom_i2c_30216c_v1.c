@@ -23,6 +23,7 @@
 #include <linux/of_device.h>
 #include <linux/of_address.h>
 #include <linux/of_gpio.h>
+#include <linux/pinctrl/consumer.h>
 
 
 #include <linux/pericom_i2c_30216c_v1.h>

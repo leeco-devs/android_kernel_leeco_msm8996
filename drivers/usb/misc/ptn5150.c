@@ -42,6 +42,7 @@
 #include <linux/of_device.h>
 #include <linux/of_address.h>
 #include <linux/of_gpio.h>
+#include <linux/pinctrl/consumer.h>
 #endif
 #include <linux/ptn5150.h>
 
