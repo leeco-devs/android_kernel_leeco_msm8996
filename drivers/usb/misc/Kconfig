@@ -317,6 +317,20 @@ config USB_CCLOGIC_PI5USB
 	help
 	  Say Y here for the Pericom PI5USB30216A Type-C controller.
 
+config USB_CCLOGIC_PTN5150
+	bool "USB CC logic PTN5150"
+	depends on VENDOR_LEECO
+	select USB_CCLOGIC
+	help
+	  Say Y here for the NXP PTN5150 Type-C controller.
+
+config USB_CCLOGIC_PER30216
+	bool "USB CC logic PERICOM30216"
+	depends on VENDOR_LEECO
+	select USB_CCLOGIC
+	help
+	  Say Y here for the Pericom PI5USB30216C Type-C controller.
+
 config USB_CCLOGIC_TUSB320
 	bool "USB CC logic TUSB320"
 	depends on VENDOR_LEECO
