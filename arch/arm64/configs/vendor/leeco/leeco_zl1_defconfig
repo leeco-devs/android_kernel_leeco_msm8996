@@ -62,7 +62,6 @@ CONFIG_PCI_MSM=y
 CONFIG_ENABLE_FP_SIMD_SETTINGS=y
 CONFIG_MSM_APP_SETTINGS=y
 CONFIG_SCHED_MC=y
-CONFIG_NR_CPUS=8
 CONFIG_PREEMPT=y
 CONFIG_HZ_100=y
 CONFIG_CMA=y
@@ -801,3 +800,10 @@ CONFIG_QPNP_MHL=y
 # L1/L2/L3 error interrupts and resets the SoC through the watchdog bite path
 # with no panic line, and its M4M sibling leaves cpu0 stuck in irq/356-lmh-int.
 # CONFIG_MSM_CACHE_M4M_ERP64 is not set
+# Match the x2 4.4 port where it differs: an XPU violation and a data
+# corruption report are both fatal there, and the part has four cores.
+# MESSAGE_LOGLEVEL_DEFAULT is already 4 in Kconfig; name it for parity.
+CONFIG_QCOM_XPU_ERR_FATAL=y
+CONFIG_PANIC_ON_DATA_CORRUPTION=y
+CONFIG_NR_CPUS=4
+CONFIG_MESSAGE_LOGLEVEL_DEFAULT=4
