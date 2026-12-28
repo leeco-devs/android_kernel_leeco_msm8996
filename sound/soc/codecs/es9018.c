@@ -1218,6 +1218,13 @@ static void es9018_request_gpio(struct es9018_data *pdata)
 		goto err;
 	}
 
+	ret = gpio_request(pdata->ldo_2, "ldo_ena_84");
+	if (ret < 0) {
+		pr_err("%s(): ldo_ena_84 request failed",
+				__func__);
+		goto err;
+	}
+
 	ret = gpio_request(pdata->bypass_ctl, "bypass_ctl_89");
 	if (ret < 0) {
 		pr_err("%s(): bypass_ctl_89 request failed",
@@ -1559,6 +1566,7 @@ static int es9018_remove(struct i2c_client *client)
 	gpio_free(g_es9018_priv->es9018_data->clk_48k);
 	gpio_free(g_es9018_priv->es9018_data->ldo_0);
 	gpio_free(g_es9018_priv->es9018_data->ldo_1);
+	gpio_free(g_es9018_priv->es9018_data->ldo_2);
 	gpio_free(g_es9018_priv->es9018_data->bypass_ctl);
 	wake_lock_destroy(&hifi_wakelock);
 	mutex_destroy(&es9018_lock);
@@ -1575,7 +1583,7 @@ static const struct i2c_device_id es9018_id[] = {
 	{ "es9018", 0 },
 	{ },
 };
-MODULE_DEVICE_TABLE(i2c, isa1200_id);
+MODULE_DEVICE_TABLE(i2c, es9018_id);
 
 static struct i2c_driver es9018_i2c_driver = {
 	.driver	= {
