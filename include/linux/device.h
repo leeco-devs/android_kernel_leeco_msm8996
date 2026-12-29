@@ -194,6 +194,9 @@ extern int bus_unregister_notifier(struct bus_type *bus,
 
 extern struct kset *bus_get_kset(struct bus_type *bus);
 extern struct klist *bus_get_device_klist(struct bus_type *bus);
+extern int bus_create_device_link(struct bus_type *bus, struct device *dev,
+				  const char *name);
+extern void bus_remove_device_link(struct bus_type *bus, const char *name);
 
 /**
  * enum probe_type - device driver probe type to try

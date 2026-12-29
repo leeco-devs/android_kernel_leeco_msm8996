@@ -77,6 +77,9 @@ int spmi_device_add(struct spmi_device *sdev);
 
 void spmi_device_remove(struct spmi_device *sdev);
 
+int spmi_create_device_link(struct device *dev, const char *name);
+void spmi_remove_device_link(const char *name);
+
 /**
  * struct spmi_controller - interface to the SPMI master controller
  * @dev:	Driver model representation of the device.

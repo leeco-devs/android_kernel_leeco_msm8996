@@ -383,6 +383,18 @@ static struct bus_type spmi_bus_type = {
 	.uevent		= spmi_drv_uevent,
 };
 
+int spmi_create_device_link(struct device *dev, const char *name)
+{
+	return bus_create_device_link(&spmi_bus_type, dev, name);
+}
+EXPORT_SYMBOL_GPL(spmi_create_device_link);
+
+void spmi_remove_device_link(const char *name)
+{
+	bus_remove_device_link(&spmi_bus_type, name);
+}
+EXPORT_SYMBOL_GPL(spmi_remove_device_link);
+
 /**
  * spmi_controller_alloc() - Allocate a new SPMI device
  * @ctrl:	associated controller

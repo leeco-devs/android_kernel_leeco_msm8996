@@ -2638,6 +2638,39 @@ static const struct of_device_id qpnp_vadc_match_table[] = {
 	{}
 };
 
+static bool qpnp_vadc_has_usbin(struct qpnp_vadc_chip *vadc)
+{
+	int i;
+
+	for (i = 0; i < vadc->max_channels_available; i++) {
+		if (!strcmp(vadc->adc->adc_channels[i].name, "usbin"))
+			return true;
+	}
+	return false;
+}
+
+static int qpnp_vadc_create_compat_link(struct qpnp_vadc_chip *vadc)
+{
+	char name[SPMI_NAME_SIZE];
+
+	if (!qpnp_vadc_has_usbin(vadc))
+		return 0;
+
+	snprintf(name, sizeof(name), "qpnp-vadc-%d", vadc->adc->slave);
+	return spmi_create_device_link(vadc->dev, name);
+}
+
+static void qpnp_vadc_remove_compat_link(struct qpnp_vadc_chip *vadc)
+{
+	char name[SPMI_NAME_SIZE];
+
+	if (!qpnp_vadc_has_usbin(vadc))
+		return;
+
+	snprintf(name, sizeof(name), "qpnp-vadc-%d", vadc->adc->slave);
+	spmi_remove_device_link(name);
+}
+
 static int qpnp_vadc_probe(struct platform_device *pdev)
 {
 	struct qpnp_vadc_chip *vadc;
@@ -2816,6 +2849,10 @@ static int qpnp_vadc_probe(struct platform_device *pdev)
 	}
 
 	vadc->vadc_iadc_sync_lock = false;
+	rc = qpnp_vadc_create_compat_link(vadc);
+	if (rc)
+		dev_warn(&pdev->dev, "failed to create spmi compat link: %d\n",
+			 rc);
 	dev_set_drvdata(&pdev->dev, vadc);
 	list_add(&vadc->list, &qpnp_vadc_device_list);
 
@@ -2841,6 +2878,7 @@ static int qpnp_vadc_remove(struct platform_device *pdev)
 	struct device_node *child;
 	int i = 0;
 
+	qpnp_vadc_remove_compat_link(vadc);
 	for_each_child_of_node(node, child) {
 		device_remove_file(&pdev->dev, &vadc->sens_attr[i].dev_attr);
 		if (vadc->vadc_therm_chan[i].thermal_node)

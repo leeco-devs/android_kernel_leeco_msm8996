@@ -1011,6 +1011,33 @@ struct klist *bus_get_device_klist(struct bus_type *bus)
 }
 EXPORT_SYMBOL_GPL(bus_get_device_klist);
 
+int bus_create_device_link(struct bus_type *bus, struct device *dev,
+			   const char *name)
+{
+	struct bus_type *b = bus_get(bus);
+	int error;
+
+	if (!b)
+		return -ENODEV;
+
+	error = sysfs_create_link(&b->p->devices_kset->kobj, &dev->kobj, name);
+	bus_put(b);
+	return error;
+}
+EXPORT_SYMBOL_GPL(bus_create_device_link);
+
+void bus_remove_device_link(struct bus_type *bus, const char *name)
+{
+	struct bus_type *b = bus_get(bus);
+
+	if (!b)
+		return;
+
+	sysfs_remove_link(&b->p->devices_kset->kobj, name);
+	bus_put(b);
+}
+EXPORT_SYMBOL_GPL(bus_remove_device_link);
+
 /*
  * Yes, this forcibly breaks the klist abstraction temporarily.  It
  * just wants to sort the klist, not change reference counts and
