@@ -1535,8 +1535,8 @@ int max98927_get_i2c_states(void) {
 EXPORT_SYMBOL(max98927_get_i2c_states);
 
 /*
- * Name of the device the codec registered against, or NULL until it has.
- * The codec is registered from whichever of the L/R amp probes completes the
+ * ASoC component name of the codec, or NULL until it has registered.  The
+ * codec is registered from whichever of the L/R amp probes completes the
  * pair, so a machine driver cannot spell this name out in a dailink.
  */
 const char *max98927_get_codec_name(void)
@@ -1651,10 +1651,14 @@ int probe_common(struct i2c_client *i2c, struct max98927_priv *max98927) {
 	 * The codec is registered against the amp that completed the pair,
 	 * which is not necessarily the one that probed first, so remember
 	 * that device: max98927_release_common() unregisters through it.
+	 *
+	 * ASoC names an I2C component "<driver>.<bus>-<addr>" in
+	 * fmt_single_name(), so the machine driver's codec_name has to carry
+	 * the same prefix or its dailinks never bind.
 	 */
 	max98927->dev = &i2c->dev;
-	snprintf(max98927_codec_name, sizeof(max98927_codec_name), "%s",
-		 dev_name(&i2c->dev));
+	snprintf(max98927_codec_name, sizeof(max98927_codec_name),
+		 "max98927.%s", dev_name(&i2c->dev));
 	max98927->codec_registered = true;
 	i2c_states = 0;
 
