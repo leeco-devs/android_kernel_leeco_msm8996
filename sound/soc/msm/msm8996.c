@@ -9711,7 +9711,6 @@ static int msm8996_asoc_machine_probe(struct platform_device *pdev)
 		goto err;
 	}
 	card->dev = &pdev->dev;
-	platform_set_drvdata(pdev, card);
 	snd_soc_card_set_drvdata(card, pdata);
 
 	ret = snd_soc_of_parse_card_name(card, "qcom,model");
@@ -9733,6 +9732,7 @@ static int msm8996_asoc_machine_probe(struct platform_device *pdev)
 	if (!match) {
 		dev_err(&pdev->dev, "%s: no matched codec is found.\n",
 			__func__);
+		ret = -EINVAL;
 		goto err;
 	}
 
@@ -9795,6 +9795,7 @@ static int msm8996_asoc_machine_probe(struct platform_device *pdev)
 			ret);
 		goto err;
 	}
+	platform_set_drvdata(pdev, card);
 	dev_info(&pdev->dev, "Sound card %s registered\n", card->name);
 
 	ret = of_property_read_string(pdev->dev.of_node,
@@ -9838,6 +9839,7 @@ static int msm8996_asoc_machine_probe(struct platform_device *pdev)
 			ret);
 	return 0;
 err:
+	platform_set_drvdata(pdev, NULL);
 	if (pdata->us_euro_gpio > 0) {
 		dev_dbg(&pdev->dev, "%s free us_euro gpio %d\n",
 			__func__, pdata->us_euro_gpio);
