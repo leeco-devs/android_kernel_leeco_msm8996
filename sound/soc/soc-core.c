@@ -986,7 +986,10 @@ static int soc_bind_dai_link(struct snd_soc_card *card, int num)
 	}
 	if (!rtd->platform) {
 		dev_err(card->dev, "ASoC: platform %s not registered\n",
-			dai_link->platform_name);
+			dai_link->platform_name ? dai_link->platform_name :
+			dai_link->platform_of_node ?
+				dai_link->platform_of_node->full_name :
+				platform_name);
 		return -EPROBE_DEFER;
 	}
 
