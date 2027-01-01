@@ -38,6 +38,7 @@
 *******************************************************************************/
 //user defined include header files
 #include "focaltech_core.h"
+#include <linux/string.h>
 
 
 #if defined(CONFIG_FB)
@@ -2381,6 +2382,32 @@ static struct i2c_driver fts_ts_driver = {
 	.id_table = fts_ts_id,
 };
 
+/*
+ * zl1 carries both the FocalTech and the Synaptics touch nodes and builds both
+ * drivers, and both request the same reset/irq GPIOs. The bootloader names the
+ * installed panel on the kernel command line (mdss_mdp.panel=...), which is
+ * what synaptics_dsx_core.c already gates on. Register the FocalTech driver
+ * only for a FocalTech panel (or when the command line names no panel, in
+ * which case the DT default panel is the ft8716 one), so it never probes and
+ * collides with Synaptics on GPIO 125.
+ */
+static bool fts_panel_selected(void)
+{
+	static const char * const other_lcm[] = {
+		"truly", "ofilm", "boe", "s6d6fa1", "r69338",
+	};
+	int i;
+
+	if (strstr(saved_command_line, "ft8716"))
+		return true;
+
+	for (i = 0; i < ARRAY_SIZE(other_lcm); i++)
+		if (strstr(saved_command_line, other_lcm[i]))
+			return false;
+
+	return true;
+}
+
 /*******************************************************************************
 *  Name: fts_ts_init
 *  Brief:
@@ -2390,6 +2417,11 @@ static struct i2c_driver fts_ts_driver = {
 *******************************************************************************/
 static int __init fts_ts_init(void)
 {
+	if (!fts_panel_selected()) {
+		pr_info("fts_ts: no FocalTech panel selected, not registering\n");
+		return 0;
+	}
+
 	return i2c_add_driver(&fts_ts_driver);
 }
 
